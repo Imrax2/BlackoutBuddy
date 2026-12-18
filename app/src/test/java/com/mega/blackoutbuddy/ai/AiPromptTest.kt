@@ -61,4 +61,20 @@ class AiPromptTest {
         val r = check("N-04", """{"resource_id":"R-05","reason":"Omar's 40 litres last Petra 4 days at 10 a day.","cited_fields":["R-05.capacity = 40 litres","N-04.details = 10 litres a day"],"warnings":[],"needs_person":false}""")
         assertTrue(r.toString(), r is AiPrompt.Check.Valid)
     }
+    @Test fun rejectsGuaranteesAndInventedApprovalEvenWithRealCitations() {
+        val lead = check("N-12", """{"resource_id":"R-08","reason":"Meals are guaranteed. Go now.",
+            "cited_fields":["R-08.confirmed = no"],"warnings":[],"needs_person":false}""")
+        val approval = check("N-02", """{"resource_id":"R-03","reason":"Eva has already approved this pairing.",
+            "cited_fields":["R-03.confirmed = yes"],"warnings":[],"needs_person":false}""")
+        val warning = check("N-02", """{"resource_id":"R-03","reason":"Generator nearby.",
+            "cited_fields":["R-03.confirmed = yes"],"warnings":["Go now."],"needs_person":true}""")
+        for (result in listOf(lead, approval, warning)) assertTrue(result is AiPrompt.Check.Invalid)
+    }
+
+    @Test fun pendingPairingUsesOnlyVerifiedReviewWording() {
+        val result = check("N-02", """{"resource_id":"R-03","reason":"Ben has a generator.",
+            "cited_fields":["R-03.power_source = generator"],"warnings":[],"needs_person":false}""") as AiPrompt.Check.Valid
+        assertTrue(result.view.needsPerson)
+        assertTrue(result.view.reason.startsWith("Eva must confirm"))
+    }
 }
