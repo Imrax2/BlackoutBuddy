@@ -4,9 +4,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDateTime
 
-/** "Now" for the whole app. Starts at 2026-12-18 09:30; changed by the time slider and the debug sheet. */
+/** "Now" for the whole app. Starts at 2026-12-18 11:30; changed by the time slider and the debug sheet. */
 object AppClock {
-    val DEFAULT: LocalDateTime = LocalDateTime.of(2026, 12, 18, 9, 30)
+    val DEFAULT: LocalDateTime = LocalDateTime.of(2026, 12, 18, 11, 30)
     private val _now = MutableStateFlow(DEFAULT)
     val now: StateFlow<LocalDateTime> = _now
 

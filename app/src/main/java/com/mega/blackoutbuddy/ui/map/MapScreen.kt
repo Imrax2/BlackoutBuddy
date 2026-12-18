@@ -31,8 +31,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -83,8 +86,19 @@ private val clockFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.
 /** Amber at ~22% over bg, pre-composited so the band stays opaque. */
 private val PoweredFill = Color(0xFF3E2A0A)
 
+/**
+ * Map tab: the full-screen 3D map with a legend chip, recenter button and the ZoneSheet.
+ * Falls back to the 2D street map if the WebView or WebGL fails.
+ */
 @Composable
-fun MapScreen(state: UiState, vm: MainViewModel) {
+fun MapScreen(state: UiState, vm: MainViewModel, onShowNeeds: () -> Unit, onOpenMatch: (String) -> Unit) {
+    var failed by rememberSaveable { mutableStateOf(false) }
+    if (failed) MapScreen2D(state, vm) else Map3DScreen(state, vm, onShowNeeds, onOpenMatch) { failed = true }
+}
+
+/** The previous 2D map, kept as the fallback. */
+@Composable
+fun MapScreen2D(state: UiState, vm: MainViewModel) {
     Column(
         Modifier
             .fillMaxSize()

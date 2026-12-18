@@ -59,17 +59,40 @@ import com.mega.blackoutbuddy.ui.components.SelectChip
 import com.mega.blackoutbuddy.ui.components.SurfaceCard
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.components.pressScale
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.mega.blackoutbuddy.ui.components.TextSizeButton
+import com.mega.blackoutbuddy.ui.components.glow
+import com.mega.blackoutbuddy.ui.map.drawTypeGlyph
 import com.mega.blackoutbuddy.ui.theme.BB
 import com.mega.blackoutbuddy.ui.theme.Motion
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Plain words a resident would use for each need type. The stored type stays the data value. */
+private fun tileLabel(type: String): String = when (type) {
+    "medicine cooling" -> "Keep medicine cold"
+    "power for a medical device" -> "Power a medical device"
+    "food cooling" -> "Keep food cold"
+    "phone charging" -> "Charge a phone"
+    "drinking water" -> "Drinking water"
+    "warm room" -> "A warm room"
+    "hot meals" -> "A hot meal"
+    else -> type.replaceFirstChar { it.uppercase() }
+}
+
 @Composable
 fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit) {
     val households = state.ds.households.filter { it.kind != "place" }
     var who by rememberSaveable { mutableStateOf("H-115") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
     var details by rememberSaveable { mutableStateOf("") }
-    var critical by rememberSaveable { mutableStateOf(false) }
+    var critical by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var posted by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -82,90 +105,96 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
     ) {
-        Text("Post a need", style = MaterialTheme.typography.headlineMedium)
-        Text("Tell Eva what you need. Matching runs right away.", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-        Spacer(Modifier.height(16.dp))
-
-        // Who
-        Box {
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(BB.surface)
-                    .clickable { menu = true }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Posting as ", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-                Text("${me?.name ?: who} · ${me?.address ?: "address unknown"}", style = MaterialTheme.typography.bodySmall)
-                Text("  ▾", color = BB.textDim)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = BB.surfaceHigh) {
-                households.forEach { h ->
-                    DropdownMenuItem(
-                        text = { Text("${h.name} · ${h.address}") },
-                        onClick = { who = h.householdId; menu = false },
-                    )
+        // Address line (tap to post as another household: demo only) + Aa
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Text(
+                    me?.address?.ifBlank { null } ?: "Address unknown",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BB.textDim,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = "Post as another household") { menu = true }
+                        .padding(vertical = 13.dp),
+                )
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = BB.surfaceHigh) {
+                    households.forEach { h ->
+                        DropdownMenuItem(
+                            text = { Text("${h.name} · ${h.address}") },
+                            onClick = { who = h.householdId; menu = false },
+                        )
+                    }
                 }
             }
+            TextSizeButton()
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text("What do you need?", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        Text("What do you need?", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.height(14.dp))
+        ResourceTypes.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                pair.forEach { t -> NeedTile(t, tileLabel(t), t == type, Modifier.weight(1f)) { type = t } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ResourceTypes.forEach { t -> SelectChip(t, selected = t == type) { type = t } }
+        Text("Is someone's health at risk?", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ChoicePill("Yes", critical == true, danger = true, modifier = Modifier.weight(1f)) { critical = true }
+            ChoicePill("No", critical == false, danger = false, modifier = Modifier.weight(1f)) { critical = false }
+        }
+        if (critical == true) {
+            Text(
+                "Eva treats this as life-critical and calls you herself.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BB.criticalText,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
+        Text("Anything Eva should know", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = details,
             onValueChange = { details = it },
-            label = { Text("Details, in your words") },
-            placeholder = { Text("e.g. Oxygen concentrator, 300 W") },
+            placeholder = { Text("e.g. Insulin pens, 3 boxes", color = BB.textDim) },
+            textStyle = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = BB.amber,
                 unfocusedBorderColor = BB.line,
-                focusedLabelColor = BB.amber,
+                focusedContainerColor = BB.surface,
+                unfocusedContainerColor = BB.surface,
                 cursorColor = BB.amber,
             ),
         )
 
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(BB.surface)
-                .clickable { critical = !critical }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Life-critical", style = MaterialTheme.typography.titleSmall)
-                Text("Medicine, a medical device, or someone at risk. Eva confirms by phone.", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-            }
-            Switch(
-                checked = critical,
-                onCheckedChange = { critical = it },
-                colors = SwitchDefaults.colors(checkedTrackColor = BB.critical, checkedThumbColor = Color.White),
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        val canSubmit = type != null && details.isNotBlank()
-        PrimaryButton("Submit", enabled = canSubmit) {
+        Spacer(Modifier.height(22.dp))
+        val canSubmit = type != null && details.isNotBlank() && critical != null
+        PrimaryButton("Send to Eva", enabled = canSubmit, height = 60.dp) {
             focus.clearFocus()
-            posted = vm.postNeed(who, type!!, details, critical)
+            posted = vm.postNeed(who, type!!, details, critical == true)
             details = ""
-            critical = false
+            critical = null
             type = null
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Eva calls you back. Nothing is promised until she does.",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
+            color = BB.textDim,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Spacer(Modifier.height(20.dp))
         val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
@@ -178,6 +207,64 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
     }
 }
 
+/** NeedTile: 84dp, radius 20, icon top-left, 16sp 700 label bottom. Selected = 2dp amber border, #1E1206, faint glow. */
+@Composable
+private fun NeedTile(type: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(20.dp)
+    val bg by animateColorAsState(if (selected) BB.amberDeep else BB.surface, Motion.default(), label = "tileBg")
+    val iconColor by animateColorAsState(if (selected) BB.amber else BB.textDim, Motion.default(), label = "tileIcon")
+    Column(
+        modifier
+            .pressScale(interaction)
+            .defaultMinSize(minHeight = 84.dp)
+            .then(if (selected) Modifier.glow(BB.amber.copy(alpha = 0.18f), 22.dp, 20.dp) else Modifier)
+            .clip(shape)
+            .background(bg)
+            .border(if (selected) 2.dp else 1.dp, if (selected) BB.amber else BB.sheetLine, shape)
+            .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Canvas(Modifier.size(22.dp)) { drawTypeGlyph(type, center, size.minDimension / 2f, iconColor) }
+        Spacer(Modifier.height(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, lineHeight = 20.sp))
+    }
+}
+
+/** Yes / No pill. "Yes" to a health risk uses the critical style. */
+@Composable
+private fun ChoicePill(label: String, selected: Boolean, danger: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        when {
+            selected && danger -> Color(0xFF2A1213)
+            selected -> BB.amberTint
+            else -> BB.surface
+        },
+        Motion.default(),
+        label = "pillBg",
+    )
+    val (border, text) = when {
+        selected && danger -> BB.critical to BB.criticalText
+        selected -> BB.amber to BB.amber
+        else -> BB.line to BB.text
+    }
+    Text(
+        label,
+        style = MaterialTheme.typography.titleSmall,
+        color = text,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .pressScale(interaction)
+            .defaultMinSize(minHeight = 56.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(if (selected) 2.dp else 1.dp, border, CircleShape)
+            .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 16.dp),
+    )
+}
 
 /** "You're matched to Ben, flat 1" only for a confirmed, non-life-critical match. Otherwise "Eva is checking". */
 private fun headline(c: CardUi): String {

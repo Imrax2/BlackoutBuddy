@@ -12,6 +12,7 @@ import com.mega.blackoutbuddy.data.Need
 import com.mega.blackoutbuddy.data.Resource
 import com.mega.blackoutbuddy.data.Times
 import com.mega.blackoutbuddy.data.Trust
+import com.mega.blackoutbuddy.data.Zone
 import com.mega.blackoutbuddy.domain.AppClock
 import com.mega.blackoutbuddy.domain.Counts
 import com.mega.blackoutbuddy.domain.MatchEngine
@@ -34,8 +35,17 @@ data class CardUi(
     val changed: Boolean,
     /** True when this need had a resource before the last change and now has none. */
     val lost: Boolean,
+    /** Zone of the household that needs help (read-only, for display). */
+    val needZone: Zone? = null,
+    /** Zone of the household that offers help (read-only, for display). */
+    val ownerZone: Zone? = null,
 ) {
     val lifeCritical: Boolean get() = need.lifeCritical
+
+    /** Same test as MatchEngine.counts().needEva: this match still needs Eva. Read-only. */
+    val needsEva: Boolean
+        get() = !evaConfirmed &&
+            match.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
 }
 
 data class UiState(
@@ -97,16 +107,21 @@ class MainViewModel : ViewModel() {
                 resource = res,
                 owner = res?.let { ds.householdOf(it) },
                 evaConfirmed = m.needId in eva,
-                since = Times.since(need.reportedAt, now),
+                // A need registered "if power goes out" counts from when the street went dark.
+                since = ds.householdOf(need)?.let { ds.zoneById[it.zone] }
+                    ?.takeIf { need.activeWhen.trim().equals("if power goes out", true) && it.offSince.isNotBlank() }
+                    ?.let { Times.since(it.offSince, now) }
+                    ?: Times.since(need.reportedAt, now),
                 changed = before != null && before != (m.resourceId to m.trust),
                 lost = before?.first != null && m.resourceId == null,
+                needZone = ds.householdOf(need)?.let { ds.zoneById[it.zone] },
+                ownerZone = res?.let { ds.householdOf(it) }?.let { ds.zoneById[it.zone] },
             )
         }
         val dark = ds.zones.filter { !it.hasPower }
         val lines = if (dark.isEmpty()) listOf("Every street has power") else dark.map { z ->
             val since = if (z.offSince.isBlank()) "unknown" else Times.short(z.offSince, now)
-            val back = if (z.expectedBack.isBlank()) "unknown" else Times.short(z.expectedBack, now)
-            "${z.streets} dark since $since · back $back"
+            "${z.streets} dark since $since · back ${com.mega.blackoutbuddy.ui.components.backText(z)}"
         }
         return UiState(
             ds = ds,
