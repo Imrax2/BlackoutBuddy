@@ -3,6 +3,7 @@ package com.mega.blackoutbuddy.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mega.blackoutbuddy.AppGraph
+import com.mega.blackoutbuddy.ai.AiView
 import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
 import com.mega.blackoutbuddy.data.Match
@@ -46,6 +47,7 @@ data class UiState(
     val anyDark: Boolean,
     val online: Boolean,
     val dataAsOf: String,
+    val ai: Map<String, AiView> = emptyMap(),
 )
 
 class MainViewModel : ViewModel() {

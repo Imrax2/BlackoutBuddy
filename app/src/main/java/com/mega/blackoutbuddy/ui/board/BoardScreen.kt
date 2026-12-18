@@ -65,7 +65,9 @@ fun BoardList(
     onOpen: (String) -> Unit,
     onPostNeed: () -> Unit,
     onClockTap: () -> Unit,
-    cardModifier: @Composable (CardUi) -> Modifier = { Modifier },
+    renderCard: @Composable (index: Int, card: CardUi, modifier: Modifier) -> Unit = { _, card, mod ->
+        MatchCard(card = card, onClick = { onOpen(card.need.needId) }, modifier = mod)
+    },
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
@@ -95,14 +97,7 @@ fun BoardList(
             }
         }
         itemsIndexed(state.cards, key = { _, c -> c.need.needId }) { i, card ->
-            MatchCard(
-                card = card,
-                onClick = { onOpen(card.need.needId) },
-                modifier = Modifier
-                    .animateItem()
-                    .staggerIn(i)
-                    .then(cardModifier(card)),
-            )
+            renderCard(i, card, Modifier.animateItem().staggerIn(i))
         }
         item(key = "waiting") { Waiting(state, Modifier.animateItem()) }
     }
