@@ -24,6 +24,8 @@ data class Fit(
     val note: String?,
     val cited: List<String>,
     val daysOfCover: Int?,
+    val overload: Boolean = false,
+    val demandKnown: Boolean = true,
 )
 
 data class Counts(val active: Int, val matched: Int, val needEva: Int)
@@ -82,71 +84,12 @@ object MatchEngine {
     // ---------- Rules 5 + 6: capacity and fit ----------
 
     private val VAGUE = listOf("ask first", "a few", "maybe", "not sure", "unknown")
-    private val WATTS = Regex("""(\d+)\s*W\b""")
-    private val PER_DAY = Regex("""(\d+)\s*(?:l|litres?|liters?)\s*(?:a|per|/)\s*day""", RegexOption.IGNORE_CASE)
-    private val LITRES = Regex("""(\d+)\s*(?:l|litres?|liters?)\b""", RegexOption.IGNORE_CASE)
-    private val MEALS = Regex("""meals\s+for\s+(\d+)""", RegexOption.IGNORE_CASE)
-    private val DEVICES_NEED = Regex("""(\d+)\s*(?:phones?|devices?)\b""", RegexOption.IGNORE_CASE)
-    private val DEVICES_RES = Regex("""(\d+)\s*(?:sockets?|phones?|devices?|plugs?)\b""", RegexOption.IGNORE_CASE)
-    private val PEOPLE = Regex("""(\d+)\s*(?:people|persons?)\b""", RegexOption.IGNORE_CASE)
-    private val PARTIAL = listOf("shelf", "shelves", "half", "part of", "some space", "corner")
-
     fun isVagueCapacity(capacity: String): Boolean {
         val c = capacity.trim().lowercase()
         return c.isEmpty() || c.none { it.isDigit() } || VAGUE.any { c.contains(it) }
     }
 
-    fun assessFit(need: Need, r: Resource): Fit {
-        val cap = r.capacity
-        val cited = mutableListOf(Cite.resource(r, ResourceCols.CAPACITY))
-        if (isVagueCapacity(cap)) return Fit(false, false, null, cited, null)
-
-        val needCite = Cite.need(need, NeedCols.DETAILS)
-        var mayNotFit = false
-        var note: String? = null
-        var days: Int? = null
-
-        fun compare(needRe: Regex, resRe: Regex, unit: String) {
-            val n = needRe.find(need.details)?.groupValues?.get(1)?.toIntOrNull() ?: return
-            val c = resRe.find(cap)?.groupValues?.get(1)?.toIntOrNull() ?: return
-            cited += needCite
-            if (n > c) { mayNotFit = true; note = "needs $n $unit, offer covers $c" }
-        }
-
-        // Watts: "300 W" vs "up to 500 W"
-        val needW = WATTS.find(need.details)?.groupValues?.get(1)?.toIntOrNull()
-        val resW = WATTS.find(cap)?.groupValues?.get(1)?.toIntOrNull()
-        if (needW != null && resW != null) {
-            cited += needCite
-            note = "needs $needW W, offer is up to $resW W"
-            if (needW > resW) mayNotFit = true
-        }
-
-        // Water: litres per day vs total litres -> days of cover
-        val perDay = PER_DAY.find(need.details)?.groupValues?.get(1)?.toIntOrNull()
-        val total = LITRES.find(cap)?.groupValues?.get(1)?.toIntOrNull()
-        if (perDay != null && perDay > 0 && total != null) {
-            cited += needCite
-            days = total / perDay
-            note = "$total litres at $perDay a day = $days ${if (days == 1) "day" else "days"} of cover"
-            if (days < 1) mayNotFit = true
-        }
-
-        compare(DEVICES_NEED, DEVICES_RES, "devices")
-        compare(PEOPLE, PEOPLE, "people")
-        compare(MEALS, MEALS, "meals")
-
-        // "A full chest freezer" vs "Two empty shelves"
-        val resText = "$cap ${r.notes}".lowercase()
-        if (need.details.lowercase().contains("full") && PARTIAL.any { resText.contains(it) }) {
-            mayNotFit = true
-            cited += needCite
-            if (r.notes.isNotBlank()) cited += Cite.resource(r, ResourceCols.NOTES)
-            note = "\"${need.details}\" may not fit in what is offered"
-        }
-
-        return Fit(true, mayNotFit, note, cited.distinct(), days)
-    }
+    fun assessFit(need: Need, r: Resource): Fit = Capacity.assess(need, r)
 
     // ---------- Rules 3, 4, 7, 8, 10: one need ----------
 
@@ -200,7 +143,7 @@ object MatchEngine {
             )
         }
 
-        val candidates = working.map { (r, w) ->
+        val assessed = working.map { (r, w) ->
             val rz = ds.householdOf(r)?.zone
             Candidate(
                 r = r,
@@ -209,19 +152,33 @@ object MatchEngine {
                 sameZone = rz != null && rz == needHouse?.zone,
                 until = Times.parse(r.availableUntil) ?: LocalDateTime.MAX,
             )
-        }.sortedWith(rank)
+        }
+        val rejected = assessed.filter { it.fit.overload }
+        val candidates = assessed.filterNot { it.fit.overload }.sortedWith(rank)
+        val rejections = rejected.map { "${it.r.resourceId} is too small: ${it.fit.note}" }
+        val rejectionEvidence = rejected.flatMap { it.fit.cited }
+        if (candidates.isEmpty()) {
+            return Match(
+                needId = need.needId, resourceId = null, trust = Trust.NO_MATCH,
+                reason = "No compatible offer. " + rejections.joinToString(". "),
+                citedFields = (listOf(typeCite) + lcCite + rejectionEvidence).distinct(),
+                warnings = listOf("may not fit") + rejections +
+                    if (need.lifeCritical) listOf("life-critical: Eva must find help") else emptyList(),
+            )
+        }
         val best = candidates.first()
         val r = best.r
 
-        val warnings = mutableListOf<String>()
+        val warnings = rejections.toMutableList()
         var trust = when {
             !r.confirmed -> Trust.LEAD
-            best.work.works == Works.UNKNOWN || !best.fit.capacityKnown || best.fit.mayNotFit -> Trust.UNCLEAR
+            best.work.works == Works.UNKNOWN || !best.fit.capacityKnown || !best.fit.demandKnown || best.fit.mayNotFit -> Trust.UNCLEAR
             else -> Trust.CONFIRMED
         }
         if (!r.confirmed) warnings += "not confirmed: a lead, not a promise"
         if (best.work.works == Works.UNKNOWN) warnings += "power unclear: ${best.work.phrase}"
         if (!best.fit.capacityKnown) warnings += "capacity unknown"
+        if (!best.fit.demandKnown) warnings += "Requested amount unclear. Ask for a number and unit."
         if (best.fit.mayNotFit) warnings += "may not fit"
         if (need.lifeCritical) trust = Trust.EVA_MUST_CONFIRM
 
@@ -232,7 +189,7 @@ object MatchEngine {
             )
         } else listOf(Cite.resource(r, ResourceCols.CONFIRMED))
 
-        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite).distinct()
+        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite + rejectionEvidence).distinct()
 
         val owner = ds.householdOf(r)
         val who = owner?.let { "${it.name}, ${it.address}," } ?: "${r.resourceId}"
