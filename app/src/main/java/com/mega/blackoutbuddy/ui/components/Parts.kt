@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -109,7 +110,9 @@ fun InfoBlock(
 @Composable
 fun FieldRow(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BB.textDim, modifier = Modifier.width(96.dp))
+        // Label column grows with the text size so "Capacity" never breaks mid-word.
+        val w = 96.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = BB.textDim, softWrap = false, modifier = Modifier.width(w).padding(end = 8.dp))
         Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }

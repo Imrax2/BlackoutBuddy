@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +79,8 @@ fun StreetBars(rows: List<StreetRow>, modifier: Modifier = Modifier) {
                     color = BB.textDim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(92.dp),
+                    // Grows with the text size so "Harbour Road" never gets cut at 1.3x.
+                    modifier = Modifier.width(92.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.8f)),
                 )
                 if (row.bars.isEmpty()) {
                     Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(BB.powerOff))

@@ -16,6 +16,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -137,54 +141,66 @@ fun BoardList(
     val plan = boardPlan(state)
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 12.dp, bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (!state.online) {
-            item(key = "offline") { OfflinePill(state.dataAsOf, Modifier.animateItem()) }
-        }
-        item(key = "top") { TopRow(state, onClockTap, topBarEnd) }
-        if (!state.now.isBefore(StormNotice.at)) {
-            item(key = "notice") { NoticeBanner(StormNotice, Modifier.animateItem().padding(top = 4.dp, bottom = 8.dp)) }
-        }
-        item(key = "hero") { Hero(plan, heroLine(plan)) }
-        item(key = "streets") { StreetBars(streetRows(state), Modifier.padding(top = 16.dp, bottom = 14.dp)) }
-
-        if (state.cards.isEmpty()) {
-            item(key = "empty") { EmptyState("No active needs right now", "Post a need", onPostNeed) }
-        }
-        plan.urgent?.let { c ->
-            item(key = c.need.needId) { renderCard(0, c, CardForm.URGENT, Modifier.animateItem().staggerIn(0)) }
-        }
-        plan.next?.let { c ->
-            item(key = c.need.needId) { renderCard(1, c, CardForm.COMPACT, Modifier.animateItem().staggerIn(1)) }
-        }
-        item(key = "summary") {
-            SummaryRow(
-                matched = state.counts.matched,
-                waiting = state.waiting.size,
-                more = plan.rest.size,
-                expanded = expanded,
-                onToggle = { expanded = !expanded },
-                modifier = Modifier.animateItem(),
-            )
-        }
-        if (expanded) {
-            itemsIndexed(plan.rest, key = { _, c -> c.need.needId }) { i, card ->
-                renderCard(i + 2, card, CardForm.LIST, Modifier.animateItem().staggerIn(i))
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 12.dp, bottom = 128.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!state.online) {
+                item(key = "offline") { OfflinePill(state.dataAsOf, Modifier.animateItem()) }
             }
-            item(key = "waiting") { Waiting(state, Modifier.animateItem()) }
+            item(key = "top") { TopRow(state, onClockTap, topBarEnd) }
+            if (!state.now.isBefore(StormNotice.at)) {
+                item(key = "notice") { NoticeBanner(StormNotice, Modifier.animateItem().padding(top = 4.dp, bottom = 8.dp)) }
+            }
+            item(key = "hero") { Hero(plan, heroLine(plan)) }
+            item(key = "streets") { StreetBars(streetRows(state), Modifier.padding(top = 16.dp, bottom = 14.dp)) }
+    
+            if (state.cards.isEmpty()) {
+                item(key = "empty") { EmptyState("No active needs right now", "Post a need", onPostNeed) }
+            }
+            plan.urgent?.let { c ->
+                item(key = c.need.needId) { renderCard(0, c, CardForm.URGENT, Modifier.animateItem().staggerIn(0)) }
+            }
+            plan.next?.let { c ->
+                item(key = c.need.needId) { renderCard(1, c, CardForm.COMPACT, Modifier.animateItem().staggerIn(1)) }
+            }
+            item(key = "summary") {
+                SummaryRow(
+                    matched = state.counts.matched,
+                    waiting = state.waiting.size,
+                    more = plan.rest.size,
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            if (expanded) {
+                itemsIndexed(plan.rest, key = { _, c -> c.need.needId }) { i, card ->
+                    renderCard(i + 2, card, CardForm.LIST, Modifier.animateItem().staggerIn(i))
+                }
+                item(key = "waiting") { Waiting(state, Modifier.animateItem()) }
+            }
         }
+        // Keep scrolled cards out from under the status bar.
+        Box(Modifier.fillMaxWidth().height(top).background(BB.bg))
     }
 }
 
 @Composable
 private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Linden Hill", style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.weight(1f))
+        // Title and clock share a FlowRow: at large text sizes the clock drops under the title.
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Text(
+            "Linden Hill",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+            softWrap = false,
+            modifier = Modifier.padding(end = 12.dp).defaultMinSize(minHeight = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+        )
         // Demo clock. Tapping it opens the debug sheet (time travel + AI log).
         Text(
             state.now.format(clockFmt),
@@ -195,6 +211,7 @@ private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -
                 .clickable(onClickLabel = "Open demo clock", role = Role.Button, onClick = onClockTap)
                 .padding(horizontal = 10.dp, vertical = 15.dp),
         )
+        }
         Spacer(Modifier.width(6.dp))
         end()
     }

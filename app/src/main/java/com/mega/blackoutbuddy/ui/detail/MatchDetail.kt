@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,7 @@ fun MatchDetail(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 220.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 400.dp),
         ) {
             // Back + status pill
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,15 +303,24 @@ fun MatchDetail(
                 .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (canConfirm) SlideToConfirm("Slide when $helper says yes", onConfirm)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val phone = o?.phone?.ifBlank { null } ?: h?.phone?.ifBlank { null }
-                val callWho = if (o?.phone.isNullOrBlank()) firstName(h, need.householdId) else helper
-                SecondaryButton("Call $callWho", Modifier.weight(1f), enabled = phone != null) {
+            // At large text sizes the slide label gets shorter and the two buttons stack.
+            val phone = o?.phone?.ifBlank { null } ?: h?.phone?.ifBlank { null }
+            val callWho = if (o?.phone.isNullOrBlank()) firstName(h, need.householdId) else helper
+            val big = LocalDensity.current.fontScale > 1.2f || callWho.length > 10
+            if (canConfirm) SlideToConfirm(if (big || helper.length > 8) "Slide on their yes" else "Slide when $helper says yes", onConfirm)
+            val call: @Composable (Modifier) -> Unit = { m ->
+                SecondaryButton("Call $callWho", m, enabled = phone != null) {
                     // Opens the dialer with the number filled in; nothing is dialled automatically.
                     phone?.let { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it"))) }
                 }
-                SecondaryButton(if (smsOpen) "Hide SMS" else "Draft SMS", Modifier.weight(1f)) { smsOpen = !smsOpen }
+            }
+            val sms: @Composable (Modifier) -> Unit = { m ->
+                SecondaryButton(if (smsOpen) "Hide SMS" else "Draft SMS", m) { smsOpen = !smsOpen }
+            }
+            if (big) {
+                call(Modifier.fillMaxWidth()); sms(Modifier.fillMaxWidth())
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                call(Modifier.weight(1f)); sms(Modifier.weight(1f))
             }
         }
     }
