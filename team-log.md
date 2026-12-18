@@ -52,7 +52,7 @@
 |  AI-02  | 9:30 | Tarik | ChatGPT (Astra 6.3 Extra High) | Created a blueprint for the final presentation | Created initial presentation `pitch-presentation.pdf` | Tarik to fill in presentation blueprint once app is created and tests are run |
 |  AI-03  | 10:00 | Isak | Claude (Opus 5.5) | Created an initial app in Next.js | 	Wrote the Next.js app on the sample pack: CSV loader, matcher, street map, sidebar, AI explain route, guard, 22 tests | Isak to implement files from sample pack into the app |
 |  AI-04  | 10:05 | Imran | Claude (Opus 5.5) | Created Design and colour palette, started working on mobile app | Generated Design.md and Build_prompt.md | Imran to implement the design and build prompt |
-|  AI-05  | | | | | | |
+|  AI-05 | 09:58–11:07 | Imran | Claude (Claude Code, native) | Develop core app functionality, design system, rule-based matching, AI explanations, map integration, testing and documentation | App screens, matching engine, AI layer, shared UI components, unit tests, build fixes and design proposals | Code-level validation, unit tests for matching rules, human confirmation of critical matches and team review of design changes |
 |  AI-06  | | | | | | |
 |  AI-07  | | | | | | |
 |  AI-08  | | | | | | |
