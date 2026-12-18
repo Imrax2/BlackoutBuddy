@@ -286,6 +286,9 @@ object MatchEngine {
             ds.zoneOf(ds.householdOf(need))?.offSince?.let(Times::parse)
         } else Times.parse(need.reportedAt)
 
+    fun age(need: Need, ds: Dataset, now: LocalDateTime): String =
+        activatedAt(need, ds)?.let { Times.since(Times.format(it), now) } ?: "unknown"
+
     fun run(ds: Dataset, now: LocalDateTime): BoardResult {
         val dupHouse = duplicateHouseholds(ds)
         val active = ds.needs.filter { isActive(it, ds) }
@@ -315,22 +318,22 @@ object MatchEngine {
         val sorted = matches.sortedWith(
             compareBy<Match>(
                 { sortGroup(it, ds) },
-                { Times.parse(ds.needById[it.needId]?.reportedAt.orEmpty()) ?: LocalDateTime.MAX },
+                { activatedAt(ds.needById.getValue(it.needId), ds) ?: LocalDateTime.MAX },
                 { it.needId },
             )
         )
         return BoardResult(sorted, waiting, counts(sorted))
     }
 
+    fun covered(match: Match, evaConfirmed: Boolean): Boolean =
+        match.resourceId != null && (match.trust == Trust.CONFIRMED || evaConfirmed)
+
     fun counts(matches: List<Match>, evaConfirmed: Set<String> = emptySet()): Counts {
         val real = matches.filter { it.duplicateOf == null }
         return Counts(
             active = real.size,
-            matched = real.count { it.resourceId != null && it.trust != Trust.LEAD },
-            needEva = matches.count {
-                it.needId !in evaConfirmed &&
-                    it.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
-            },
+            matched = real.count { covered(it, it.needId in evaConfirmed) },
+            needEva = matches.count { !covered(it, it.needId in evaConfirmed) },
         )
     }
 

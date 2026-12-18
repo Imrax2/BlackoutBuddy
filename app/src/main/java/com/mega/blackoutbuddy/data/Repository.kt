@@ -38,17 +38,15 @@ class Repository(private val base: Dataset) {
         }
 
     /** Demo "what if": flip a zone's power. Times we don't know stay blank. */
-    fun toggleZone(zone: String) {
+    fun toggleZone(zone: String, now: LocalDateTime = AppClock.now.value) {
         _dataset.update { ds ->
             ds.copy(zones = ds.zones.map { z ->
                 if (z.zone != zone) return@map z
-                val original = base.zoneById[zone]
-                val newPower = if (z.hasPower) "off" else "on"
-                if (original != null && original.power.equals(newPower, ignoreCase = true)) original
-                else z.copy(power = newPower, offSince = "", expectedBack = "")
+                if (z.hasPower) z.copy(power = "off", offSince = Times.format(now), expectedBack = "")
+                else z.copy(power = "on", offSince = "", expectedBack = "")
             })
         }
-        reconcile()
+        reconcile(now)
     }
 
     fun resetZones() {

@@ -47,8 +47,7 @@ data class CardUi(
 
     /** Same test as MatchEngine.counts().needEva: this match still needs Eva. Read-only. */
     val needsEva: Boolean
-        get() = !evaConfirmed &&
-            match.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
+        get() = !MatchEngine.covered(match, evaConfirmed)
 }
 
 data class UiState(
@@ -112,10 +111,7 @@ class MainViewModel : ViewModel() {
                 owner = res?.let { ds.householdOf(it) },
                 evaConfirmed = m.needId in eva,
                 // A need registered "if power goes out" counts from when the street went dark.
-                since = ds.householdOf(need)?.let { ds.zoneById[it.zone] }
-                    ?.takeIf { need.activeWhen.trim().equals("if power goes out", true) && it.offSince.isNotBlank() }
-                    ?.let { Times.since(it.offSince, now) }
-                    ?: Times.since(need.reportedAt, now),
+                since = MatchEngine.age(need, ds, now),
                 changed = before != null && before != (m.resourceId to m.trust),
                 lost = before?.first != null && m.resourceId == null,
                 needZone = ds.householdOf(need)?.let { ds.zoneById[it.zone] },
@@ -147,7 +143,7 @@ class MainViewModel : ViewModel() {
     fun toggleZone(zone: String) {
         val now = AppClock.now.value
         val before = MatchEngine.run(repo.dataset.value, now).matches.associate { it.needId to (it.resourceId to it.trust) }
-        repo.toggleZone(zone)
+        repo.toggleZone(zone, now)
         val ds = repo.dataset.value
         val after = MatchEngine.run(ds, now).matches
         val changed = after.count { m -> before[m.needId] != (m.resourceId to m.trust) } +

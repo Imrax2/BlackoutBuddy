@@ -277,7 +277,7 @@ private fun SummaryRow(matched: Int, waiting: Int, more: Int, expanded: Boolean,
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
-            "$matched matched · $waiting waiting if power goes out",
+            "$matched confirmed · $waiting waiting if power goes out",
             style = MaterialTheme.typography.bodySmall,
             color = BB.textDim,
             textAlign = TextAlign.Center,
