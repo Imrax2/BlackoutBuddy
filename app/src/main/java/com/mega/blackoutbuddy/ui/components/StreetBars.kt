@@ -15,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +66,11 @@ fun StreetBars(rows: List<StreetRow>, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().semantics { contentDescription = "Power by street: $summary" },
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
+        // Global bar index so the light-up runs left to right, row after row.
+        var offset = 0
         rows.forEach { row ->
+            val base = offset
+            offset += row.bars.size
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     row.streets,
@@ -75,7 +83,7 @@ fun StreetBars(rows: List<StreetRow>, modifier: Modifier = Modifier) {
                 if (row.bars.isEmpty()) {
                     Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(BB.powerOff))
                 }
-                row.bars.forEachIndexed { i, bar -> PowerBar(row.hasPower, bar.critical, i, Modifier.weight(1f)) }
+                row.bars.forEachIndexed { i, bar -> PowerBar(row.hasPower, bar.critical, base + i, Modifier.weight(1f)) }
             }
         }
     }
@@ -86,13 +94,17 @@ private fun PowerBar(on: Boolean, critical: Boolean, index: Int, modifier: Modif
     val reduced = LocalReducedMotion.current
     val delay = if (reduced) 0 else index * Motion.STAGGER_MS
     val dur = if (reduced) 120 else Motion.ZONE_FADE_MS - Motion.STAGGER_MS * 7
+    // First show: every bar starts dark and lights up in turn (skipped with reduced motion).
+    var shown by rememberSaveable { mutableStateOf(reduced) }
+    LaunchedEffect(Unit) { shown = true }
     val target = when {
+        !shown -> BB.powerOff
         critical -> BB.critical
         on -> BB.amber
         else -> BB.powerOff
     }
     val color by animateColorAsState(target, tween(dur, delay), label = "bar")
-    val glow by animateFloatAsState(if (on || critical) 1f else 0f, tween(dur, delay), label = "barGlow")
+    val glow by animateFloatAsState(if (shown && (on || critical)) 1f else 0f, tween(dur, delay), label = "barGlow")
     val pulse = criticalPulse(critical)
     Box(
         modifier

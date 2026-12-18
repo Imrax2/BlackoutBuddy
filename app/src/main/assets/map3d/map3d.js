@@ -24,6 +24,7 @@ let scene, camera, renderer, controls, groundMesh, groundTex;
 const houseMeshes = new Map();   // buildingKey -> mesh
 const markers = [];              // { mesh, ring, kind }
 const markerGroup = new THREE.Group();
+const fades = new Map();         // mesh -> { from, to, start }
 
 // "8 Birch Lane, flat 2" and "8 Birch Lane, flat 1" share one building.
 const addressKey = (a) => (a || "").split(",")[0].trim().toLowerCase();
@@ -135,6 +136,12 @@ function buildScene() {
   const tick = () => {
     const t = clock.getElapsedTime();
     controls.update();
+    const now = performance.now();
+    for (const [mesh, f] of fades) {
+      const k = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - f.start) / 570));
+      mesh.material.emissiveIntensity = f.from + (f.to - f.from) * k;
+      if (k >= 1) fades.delete(mesh);
+    }
     for (const m of markers) {
       if (m.kind === "critical" && !state.reducedMotion) {
         // 1.4 s pulse, like the Compose criticalPulse.
@@ -211,6 +218,7 @@ function paintHouseholds() {
   for (const m of markers) { markerGroup.remove(m.mesh, m.ring); m.mesh.geometry.dispose(); m.mesh.material.dispose(); m.ring.geometry.dispose(); m.ring.material.dispose(); }
   markers.length = 0;
 
+  let order = 0;
   for (const b of byKey.values()) {
     const height = (b.p.h && b.p.h[0]) || 7;
     let mesh = houseMeshes.get(b.key);
@@ -227,8 +235,9 @@ function paintHouseholds() {
     const lit = b.units.some((u) => zoneOn.get(u.zone));
     const mat = mesh.material;
     mat.color.set(C.building);
-    mat.emissive.set(lit ? C.amber : "#000000");
-    mat.emissiveIntensity = lit ? 0.6 : 0;
+    mat.emissive.set(C.amber);
+    // Windows light up (or go dark) one building after another, 30 ms apart, under 600 ms each.
+    fades.set(mesh, { from: mat.emissiveIntensity, to: lit ? 0.6 : 0, start: performance.now() + order++ * 30 });
 
     if (top.status === "critical" || top.status === "helper") {
       const colour = top.status === "critical" ? C.critical : C.amber;

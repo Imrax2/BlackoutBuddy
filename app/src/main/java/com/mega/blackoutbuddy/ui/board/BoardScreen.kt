@@ -41,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -202,12 +204,14 @@ private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -
 @Composable
 private fun Hero(plan: BoardPlan, line: String) {
     val n = plan.needEva.size
+    val reduced = LocalReducedMotion.current
     val color by animateColorAsState(if (n > 0) BB.amber else BB.text, Motion.default(), label = "heroColor")
     val glow by animateFloatAsState(if (n > 0) 1f else 0f, Motion.default(), label = "heroGlow")
     Column(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
             targetState = n,
             transitionSpec = {
+                if (reduced) return@AnimatedContent fadeIn(tween(120)) togetherWith fadeOut(tween(120))
                 val up = targetState > initialState
                 (slideInVertically(Motion.default()) { if (up) it / 3 else -it / 3 } + fadeIn(Motion.default())) togetherWith
                     (slideOutVertically(Motion.default()) { if (up) -it / 3 else it / 3 } + fadeOut(Motion.default()))
