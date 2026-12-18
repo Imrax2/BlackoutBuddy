@@ -10,6 +10,7 @@ import { runMatcher, type MatchRun, type NeedResult, type Option } from "@/lib/m
 import { NOW_TEXT, loadDataset, shortTime } from "@/lib/dataset";
 import { HOUSE_STATUS, NEED_STATUS, PILL, RED, TYPE_ICON, TYPE_LABEL, houseStatus, type HouseStatus } from "@/lib/ui";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import StreetMap, { type Placement } from "./StreetMap";
 
 // three.js loads only when someone opens the 3D view
@@ -207,15 +208,10 @@ export default function App() {
 
 /* ================= shell parts ================= */
 
-/** The mark: a house with one lit window, drawn in ink. */
+/** The mark: the BlackoutBuddy mascot (public/logo.svg). */
 function Mark({ small }: { small?: boolean }) {
-  const s = small ? 20 : 30;
-  return (
-    <svg width={s} height={s} viewBox="0 0 30 30" role="img" aria-label="BlackoutBuddy">
-      <path d="M4 14 L15 5 L26 14 V26 H4 Z" fill="#141414" />
-      <rect x="12" y="15" width="6" height="6" fill="#fff" />
-    </svg>
-  );
+  const w = small ? 22 : 34;
+  return <Image src="/logo.svg" alt="BlackoutBuddy" width={w} height={Math.round((w * 588) / 672)} unoptimized priority />;
 }
 
 function RailButton({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: string; active: boolean; onClick: () => void }) {
