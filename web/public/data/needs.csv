@@ -1,0 +1,13 @@
+need_id,household_id,need_type,life_critical,details,active_when,reported_at
+N-01,H-103,medicine cooling,yes,Insulin pens for 1 person,now,2026-12-18 07:02
+N-02,H-105,power for a medical device,yes,"Oxygen concentrator, 300 W, runs all day",now,2026-12-18 06:55
+N-03,H-106,phone charging,no,2 phones,now,2026-12-18 08:10
+N-04,H-107,drinking water,no,10 litres a day,now,2026-12-18 07:15
+N-05,H-116,drinking water,no,10 litres a day,now,2026-12-18 07:24
+N-06,H-101,food cooling,no,A full chest freezer,now,2026-12-18 07:40
+N-07,H-102,warm room,no,"1 person, no heating at home",now,2026-12-18 08:30
+N-08,H-109,warm room,no,"1 person, aged 84, lives alone",if power goes out,2026-10-10 10:14
+N-09,H-110,medicine cooling,yes,Insulin pens for 1 person,if power goes out,2026-10-10 11:50
+N-10,H-113,phone charging,no,2 phones,if power goes out,2026-10-14 07:50
+N-11,H-108,phone charging,no,5 phones,if power goes out,2026-10-09 17:40
+N-12,H-118,hot meals,no,"Hot meals for 3, the stove is electric",now,2026-12-18 08:45

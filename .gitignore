@@ -1,0 +1,5 @@
+.env*
+!.env.example
+.claude/settings.local.json
+.taste-skill/
+.claude/

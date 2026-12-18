@@ -1,0 +1,19 @@
+household_id,name,kind,address,zone,people,phone,registered_at
+H-101,Ana Weber,household,2 Birch Lane,A,3,555-0101,2026-10-03 18:12
+H-102,Tom Ashby,household,4 Birch Lane,A,1,555-0102,2026-10-03 19:40
+H-103,Mira Holt,household,6 Birch Lane,A,2,555-0103,2026-10-04 08:05
+H-104,Ben Carver,household,"8 Birch Lane, flat 1",A,4,555-0104,2026-10-04 09:30
+H-105,Rosa Ferreira,household,"8 Birch Lane, flat 2",A,1,555-0105,2026-10-04 09:52
+H-106,Karl Jensen,household,10 Birch Lane,A,2,555-0106,2026-10-06 20:15
+H-107,Petra Lind,household,"14 Birch Lane, flat 3",A,2,555-0107,2026-10-07 12:00
+H-108,Omar Said,household,3 Mill Street,B,5,555-0108,2026-10-09 17:31
+H-109,Julia Novak,household,5 Mill Street,B,1,555-0109,2026-10-10 10:10
+H-110,Samuel Park,household,7 Mill Street,B,2,555-0110,2026-10-10 11:45
+H-111,Linden Hill Community Centre,place,1 Orchard Row,C,0,555-0111,2026-10-01 09:00
+H-112,Nina Okoro,household,4 Orchard Row,C,3,555-0112,2026-10-12 21:02
+H-113,Leo Marsh,household,9 Orchard Row,C,2,555-0113,2026-10-14 07:48
+H-114,Mila Dahl,household,2 Harbour Road,D,2,555-0114,2026-10-15 16:20
+H-115,Ivo Brandl,household,12 Birch Lane,A,1,555-0115,2026-10-18 13:33
+H-116,P. Lind,household,"14 Birch Lane, Flat 3",A,2,555-0116,2026-12-18 07:22
+H-117,Hana Vidal,household,11 Mill Street,B,4,555-0117,2026-10-20 18:55
+H-118,Dario Costa,household,16 Birch Lane,A,3,555-0118,2026-11-02 19:10

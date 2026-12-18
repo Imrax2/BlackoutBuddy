@@ -1,0 +1,10 @@
+resource_id,household_id,resource_type,power_source,capacity,available_until,confirmed,confirmed_by,confirmed_at,notes
+R-01,H-111,medicine cooling,grid,4 households,,yes,E. Moreau,2026-12-18 07:15,Medicine fridge with a thermometer. Open day and night.
+R-02,H-111,phone charging,grid,12 sockets,,yes,E. Moreau,2026-12-18 07:15,Main hall.
+R-03,H-104,power for a medical device,generator,"1 device, up to 500 W",2026-12-23 09:00,yes,E. Moreau,2026-12-18 07:05,Flat 2 is on the same landing. The cable reaches.
+R-04,H-111,warm room,grid,25 people,,yes,E. Moreau,2026-12-18 07:15,"Small hall, heated."
+R-05,H-108,drinking water,none,40 litres,,yes,E. Moreau,2026-12-18 07:30,"Bottled, in the garage."
+R-06,H-117,food cooling,grid,1 freezer load,,yes,E. Moreau,2026-12-18 07:50,Two empty shelves in a chest freezer.
+R-07,H-115,phone charging,generator,,2026-12-19 20:00,yes,E. Moreau,2026-12-18 08:20,Knock at the front door.
+R-08,H-112,hot meals,none,meals for 4,,no,,,Gas stove. Posted in the group chat.
+R-09,H-114,drinking water,none,"a few crates, ask first",,yes,E. Moreau,2026-12-18 08:40,Shop stock.
