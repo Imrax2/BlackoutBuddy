@@ -116,8 +116,8 @@ class RulesTest {
             extra = listOf(house("H-A2", zone = "A")))).resourceId)
         // later available_until > earlier
         assertEquals("R-late", only(ds(n, listOf(
-            res("R-early", "H-A", src = "generator", until = "2026-12-18 12:00"),
-            res("R-late", "H-A", src = "generator", until = "2026-12-20 12:00"),
+            res("R-early", "H-B", src = "generator", until = "2026-12-18 12:00"),
+            res("R-late", "H-B", src = "generator", until = "2026-12-20 12:00"),
         ))).resourceId)
     }
 

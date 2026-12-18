@@ -126,7 +126,7 @@ fun MatchDetail(
                     "none" -> "needs no power"
                     else -> r.powerSource.ifBlank { "unknown" }
                 })
-                Field(
+                FieldRow(
                     "Confirmed",
                     if (r.confirmed) listOf("yes", r.confirmedBy.ifBlank { null }, r.confirmedAt.ifBlank { null }?.let { Times.short(it, state.now) })
                         .filterNotNull().joinToString(" · ")
