@@ -11,6 +11,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import com.mega.blackoutbuddy.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -193,6 +199,10 @@ fun BoardList(
 @Composable
 private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(colorResource(R.color.mascot_lime))) {
+            Image(painterResource(R.drawable.ic_launcher_foreground), "BlackoutBuddy", Modifier.fillMaxSize().scale(1.5f))
+        }
+        Spacer(Modifier.width(10.dp))
         // Title and clock share a FlowRow: at large text sizes the clock drops under the title.
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
