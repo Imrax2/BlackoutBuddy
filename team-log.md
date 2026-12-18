@@ -8,7 +8,6 @@
   -  Isak:  Next.js repo, Web app, pitch
   -  Tarik:  Presentation for the final pitch, testing
   -  Rijad:  Team log (every decision + every AI use), one-page business plan
--  Team Rule:  *If something isn’t working 15 minutes before a checkpoint, we cut it.*
 
 ---
 
