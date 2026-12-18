@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.update
  */
 class Repository(private val base: Dataset) {
 
+    val baseZones = base.zones
+
     private val _dataset = MutableStateFlow(base)
     val dataset: StateFlow<Dataset> = _dataset
 
