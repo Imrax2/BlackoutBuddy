@@ -115,3 +115,25 @@ export function streetLabels(place: Placement): [string, { x: number; y: number;
   }
   return [...best.entries()];
 }
+
+/**
+ * A fake GPS fix: the middle of a random building (not a registered home) that stands within
+ * 40 m of a street with no power, inside the map frame. Stand-in for a phone's location.
+ */
+export function fakeGps(data: Dataset, place: Placement, rand: () => number = Math.random): XY | null {
+  const lines = offStreetLines(place, offStreetNames(data));
+  const [fx0, fy0, fx1, fy1] = place.frame;
+  const dist = (p: XY, a: XY, b: XY) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+  };
+  const homes = new Set(Object.values(place.households).map((h) => h.xy.join()));
+  const spots: XY[] = [];
+  for (const shape of place.buildings) {
+    const c: XY = [shape.reduce((s, p) => s + p[0], 0) / shape.length, shape.reduce((s, p) => s + p[1], 0) / shape.length];
+    if (c[0] < fx0 + 20 || c[0] > fx1 - 20 || c[1] < fy0 + 20 || c[1] > fy1 - 20 || homes.has(c.join())) continue;
+    if (lines.some((l) => l.some((p, i) => i > 0 && dist(c, l[i - 1], p) < 40))) spots.push([Math.round(c[0]), Math.round(c[1])]);
+  }
+  return spots.length ? spots[Math.floor(rand() * spots.length)] : null;
+}

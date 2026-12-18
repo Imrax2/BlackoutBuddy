@@ -59,6 +59,8 @@ export interface Dataset {
   households: Household[];
   needs: Need[];
   resources: Resource[];
+  /** the scenario clock of this snapshot, "YYYY-MM-DD HH:MM" */
+  now_text?: string;
 }
 
 export type CsvFile = "zones.csv" | "households.csv" | "needs.csv" | "resources.csv";

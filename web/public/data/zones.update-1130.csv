@@ -1,0 +1,5 @@
+zone,streets,power,off_since,expected_back
+A,Birch Lane,off,2026-12-18 06:40,2026-12-21 12:00
+B,Mill Street,off,2026-12-18 11:20,2026-12-21 12:00
+C,Orchard Row,on,,
+D,Harbour Road,on,,

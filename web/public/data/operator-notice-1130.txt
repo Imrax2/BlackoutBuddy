@@ -1,0 +1,14 @@
+WESTMERE GRID
+Outage update for Linden Hill
+Issued 18 Dec 2026, 11:30
+
+Storm Ilse brought down the north feeder line at 11:20.
+
+Zone A, Birch Lane: still without power. The estimate of 18:00 today is withdrawn.
+Zone B, Mill Street: without power since 11:20.
+Expected back for zones A and B: 21 Dec 2026, 12:00, at the earliest.
+
+Zone C, Orchard Row: power on.
+Zone D, Harbour Road: power on.
+
+The updated zone list is attached as zones.csv.

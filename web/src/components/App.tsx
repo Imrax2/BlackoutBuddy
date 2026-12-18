@@ -7,7 +7,11 @@ import {
 } from "lucide-react";
 import type { Cite, Dataset, Household, Need, Resource } from "@/lib/types";
 import { runMatcher, type MatchRun, type NeedResult, type Option } from "@/lib/matcher";
-import { NOW_TEXT, loadDataset, shortTime } from "@/lib/dataset";
+import { NOW_TEXT, SNAPSHOTS, loadDataset, shortTime, toMs, type SnapshotId } from "@/lib/dataset";
+import { diffSnapshots } from "@/lib/diff";
+import { fakeGps } from "@/lib/mapgeo";
+import { MEDICAL_GROUP, findHelp, isMedicalHelp, type Candidate } from "@/lib/ask";
+import { RESOURCE_TYPES, type ResourceType } from "@/lib/types";
 import { HOUSE_STATUS, NEED_STATUS, PILL, RED, TYPE_ICON, TYPE_LABEL, houseStatus, type HouseStatus } from "@/lib/ui";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -34,7 +38,30 @@ const readTrusted = (): Set<string> => {
  * Phone: one region at a time (queue, detail or map) with a bottom bar.
  */
 export default function App() {
-  const [data, setData] = useState<Dataset | null>(null);
+  const [snaps, setSnaps] = useState<Record<SnapshotId, Dataset> | null>(null);
+  const [snap, setSnap] = useState<SnapshotId>("1130");
+  const [notice, setNotice] = useState("");
+  const [question, setQuestion] = useState("");
+  const [me, setMe] = useState<[number, number] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState<{ types: ResourceType[]; note: string; question: string } | null>(null);
+  const ask = async (q: string, forced?: ResourceType) => {
+    if (!q.trim()) return;
+    setAsking(true);
+    let types: ResourceType[] = [], note = "";
+    if (forced) { types = [forced]; note = "You picked the kind of help."; }
+    else {
+      try {
+        const j = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q }) }).then((r) => r.json());
+        note = j.note;
+        if (j.type && !(j.unclear && isMedicalHelp(q))) types = [j.type];
+        else if (isMedicalHelp(q)) { types = MEDICAL_GROUP; note += " \"Medical help\" can mean two things, so both are shown."; }
+      } catch { note = "Could not reach the server."; }
+    }
+    setAnswer({ types, note, question: q });
+    setAsking(false);
+  };
+  const data = snaps ? snaps[snap] : null;
   const [place, setPlace] = useState<Placement | null>(null);
   const [role, setRole] = useState<Role>("coordinator");
   const [tab, setTab] = useState<Tab>("needs");
@@ -52,10 +79,28 @@ export default function App() {
   const [confirmed, setConfirmed] = useState<Record<string, string>>({}); // need_id -> time
 
   useEffect(() => {
-    loadDataset().then(setData);
+    Promise.all([loadDataset("0930"), loadDataset("1130")]).then(([a, b]) => setSnaps({ "0930": a, "1130": b }));
+    fetch("/data/operator-notice-1130.txt").then((r) => r.text()).then(setNotice);
     fetch("/data/placement.json").then((r) => r.json()).then(setPlace);
   }, []);
-  const run = useMemo(() => (data ? runMatcher(data) : null), [data]);
+  const runs = useMemo(() => (snaps ? {
+    "0930": runMatcher(snaps["0930"], toMs(snaps["0930"].now_text!)),
+    "1130": runMatcher(snaps["1130"], toMs(snaps["1130"].now_text!)),
+  } : null), [snaps]);
+  const run = runs ? runs[snap] : null;
+  // fake GPS: a random building beside a street with no power, picked once per page load
+  const [gps, setGps] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    if (snaps && place && !gps) setGps(fakeGps(snaps["1130"], place)); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [snaps, place, gps]);
+  const myPos = me ?? gps;
+  const found = useMemo(() => {
+    if (!data || !answer?.types.length) return { list: [] as Candidate[], map: new Map<string, number>(), notWorking: 0 };
+    const f = findHelp(answer.types, data, trusted, toMs(data.now_text!), place && myPos ? { pos: myPos, xy: new Map(Object.entries(place.households).map(([k, v]) => [k, v.xy as [number, number]])) } : undefined);
+    const list = f.candidates.slice(0, 3);
+    return { list, map: new Map(list.map((c, i) => [c.household_id, i + 1] as [string, number])), notWorking: f.notWorking.length, total: f.candidates.length };
+  }, [data, answer, trusted, place, myPos]);
+  const changes = useMemo(() => (snaps && runs ? diffSnapshots(snaps["0930"], runs["0930"], snaps["1130"], runs["1130"]) : []), [snaps, runs]);
 
   if (!data || !run || !place) {
     return <div className="flex h-screen items-center justify-center text-sm text-[#6b6b6b]">Loading Linden Hill…</div>;
@@ -83,7 +128,7 @@ export default function App() {
     const r = run.results.get(openNeed)!;
     const rid = r.match ?? r.options.find((o) => o.verdict === "lead" || o.verdict === "unclear")?.resource_id;
     if (!rid) return null;
-    return { from: needById.get(openNeed)!.household_id, to: res.get(rid)!.household_id, tone: (r.match ? "ok" : "warn") as "ok" | "warn" };
+    return { from: needById.get(openNeed)!.household_id, to: res.get(rid)!.household_id, tone: (r.status === "matched" || r.status === "confirm" ? "ok" : "warn") as "ok" | "warn" };
   })();
 
   const focusNeed = (id: string) => { setOpenNeed(openNeed === id ? null : id); setHousehold(null); setTab("needs"); setPhoneMap(false); };
@@ -114,14 +159,14 @@ export default function App() {
         <header className="px-6 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[#6b6b6b]">
             <span className="flex items-center gap-2"><span className="lg:hidden"><Mark small /></span>BlackoutBuddy · Linden Hill, Westmere</span>
-            <span className="tabular-nums">Thu 18 Dec, {NOW_TEXT.split(" ")[1]}</span>
+            <span className="tabular-nums">Thu 18 Dec, {(data.now_text ?? NOW_TEXT).split(" ")[1]}</span>
           </div>
           <h1 className="mt-3 text-2xl font-semibold tracking-[-0.01em]">Linden Hill outage</h1>
           <p className="mt-1 text-sm text-[#3d3d3d]">
             {critWaiting.length > 0
               ? <><span className="font-medium text-[#c4242a]">{critWaiting.length} life-critical {critWaiting.length === 1 ? "need waits" : "needs wait"} on a person.</span> </>
               : <>No life-critical need is waiting. </>}
-            {off.map((z) => <span key={z.zone}>{z.streets} has had no power since {shortTime(z.off_since)}; the power company expects it back at {shortTime(z.expected_back)}. </span>)}
+            {off.map((z) => <span key={z.zone}>{z.streets}: no power since {shortTime(z.off_since)}, estimated back {shortTime(z.expected_back)}. </span>)}
             {on.length > 0 && <span className="text-[#6b6b6b]">{on.map((z) => z.streets).join(", ")} have power.</span>}
           </p>
 
@@ -131,6 +176,37 @@ export default function App() {
             <Kpi label="Matched" value={stats.matched} />
             <Kpi label="Not yet" value={stats.later} />
           </dl>
+
+          <div className="mt-3 flex items-center justify-between gap-2 text-[13px]">
+            <div role="group" aria-label="Data snapshot" className="flex rounded-md border border-[#d4d4d4] bg-white p-0.5">
+              {SNAPSHOTS.map((s) => (
+                <button key={s.id} onClick={() => setSnap(s.id)} aria-pressed={snap === s.id}
+                  className={`h-7 rounded px-3 font-medium focus-visible:outline-2 focus-visible:outline-[#141414] ${snap === s.id ? "bg-[#141414] text-white" : "text-[#3d3d3d] hover:bg-[#f2f2f2]"}`}>
+                  {s.label}{s.id === "1130" ? " operator update" : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+          {snap === "1130" && (
+            <details className="mt-3 rounded-lg border border-[#e6e6e6] bg-[#f8f8f8] text-[13px]">
+              <summary className="cursor-pointer px-3 py-2 font-medium">Changed since 09:30 · {changes.length}</summary>
+              <ul className="space-y-1.5 px-3 pb-2 text-[#3d3d3d]">
+                {changes.map((c) => (
+                  <li key={c.kind + c.id}>
+                    {c.kind === "need"
+                      ? <button onClick={() => focusNeed(c.id)} className="text-left underline decoration-[#bdbdbd] underline-offset-2 hover:decoration-[#141414]">{c.text}</button>
+                      : c.text}
+                  </li>
+                ))}
+              </ul>
+              {notice && (
+                <details className="border-t border-[#e6e6e6] px-3 py-2 text-xs text-[#5f5f5f]">
+                  <summary className="cursor-pointer font-medium text-[#3d3d3d]">Operator notice, verbatim</summary>
+                  <p className="mt-1 whitespace-pre-line">{notice.trim()}</p>
+                </details>
+              )}
+            </details>
+          )}
 
           <div className="mt-4 flex items-center justify-between border-b border-[#e6e6e6] lg:hidden">
             <div className="flex">
@@ -169,7 +245,7 @@ export default function App() {
           <div className="flex-1 overflow-y-auto px-6 pb-8 pt-3">
             {need ? (
               <NeedDetail need={need} result={run.results.get(need.need_id)!} home={hh.get(need.household_id)!} hh={hh} res={res} role={role}
-                done={confirmed[need.need_id]} onConfirm={() => setConfirmed({ ...confirmed, [need.need_id]: NOW_TEXT.split(" ")[1] })} />
+                done={confirmed[need.need_id]} onConfirm={() => setConfirmed({ ...confirmed, [need.need_id]: (data.now_text ?? NOW_TEXT).split(" ")[1] })} />
             ) : household ? (
               <HouseholdDetail id={household} data={data} run={run} role={role} onNeed={focusNeed} trusted={trusted.has(household)} onToggleTrust={() => toggleTrust(household)} />
             ) : null}
@@ -181,8 +257,50 @@ export default function App() {
       <main className={`${phoneMap ? "flex" : "hidden lg:flex"} relative min-w-0 flex-1 flex-col pb-16 lg:pb-0`}>
         <div className="relative min-h-0 flex-1">
           {three
-            ? <Map3D data={data} run={run} place={place} role={role} trusted={trusted} selectedHousehold={household} link={link} onSelect={pickHousehold} />
-            : <StreetMap data={data} run={run} place={place} role={role} trusted={trusted} selectedHousehold={household} link={link} onSelect={pickHousehold} />}
+            ? <Map3D data={data} run={run} place={place} role={role} trusted={trusted} found={found.map} me={myPos} onMove={setMe} selectedHousehold={household} link={link} onSelect={pickHousehold} />
+            : <StreetMap data={data} run={run} place={place} role={role} trusted={trusted} found={found.map} me={myPos} onMove={setMe} selectedHousehold={household} link={link} onSelect={pickHousehold} />}
+          <section aria-label="Ask" className="absolute left-4 top-3 z-10 w-[min(360px,calc(100%-8rem))] text-[13px]">
+            <form onSubmit={(e) => { e.preventDefault(); ask(question); }} className="flex rounded-md border border-[#d4d4d4] bg-white p-0.5">
+              <input value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Ask where to find help"
+                placeholder="Where do I find medical help?" className="h-8 min-w-0 flex-1 rounded px-3 text-[13px] outline-none placeholder:text-[#6b6b6b] focus-visible:outline-2 focus-visible:outline-[#141414]" />
+              <button type="submit" disabled={asking || !question.trim()} className="h-8 rounded bg-[#141414] px-3 font-medium text-white disabled:opacity-50">{asking ? "…" : "Ask"}</button>
+            </form>
+            {answer && (
+              <div className="mt-2 rounded-md border border-[#d4d4d4] bg-white p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-medium text-[#0a0a0a]">{answer.types.length ? answer.types.map((t) => TYPE_LABEL[t]).join(" or ") : "I could not tell what kind of help you mean."}</p>
+                  <button onClick={() => setAnswer(null)} aria-label="Close answer" className="-mr-1 -mt-1 grid h-6 w-6 flex-none place-items-center rounded hover:bg-[#eeeeee]"><X size={14} aria-hidden /></button>
+                </div>
+                {!answer.types.length && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {RESOURCE_TYPES.map((t) => <button key={t} onClick={() => ask(answer.question, t)} className="rounded-full border border-[#d4d4d4] px-2.5 py-1 hover:bg-[#f2f2f2]">{TYPE_LABEL[t]}</button>)}
+                  </div>
+                )}
+                <ol className="mt-2 space-y-2">
+                  {found.list.map((c, i) => {
+                    const h = hh.get(c.household_id)!;
+                    return (
+                      <li key={c.resource_id}>
+                        <button onClick={() => pickHousehold(c.household_id)} className="flex w-full items-start gap-2 text-left">
+                          <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full border border-[#141414] text-[11px] font-bold">{i + 1}</span>
+                          <span>
+                            <span className="flex items-center gap-1.5 font-medium">
+                              {role === "resident" ? h.address : h.name}
+                              {c.trusted && <Star size={12} strokeWidth={1.5} fill="#141414" aria-label="Trusted" />}
+                            </span>
+                            <span className="block text-[#5f5f5f]">{role === "resident" ? TYPE_LABEL[c.type] : h.address} · {c.tier === "confirmed" ? "confirmed" : "not confirmed, a lead only"}{c.distance_m != null && ` · about ${c.distance_m} m from you`}</span>
+                            <span className="block text-[#5f5f5f]">{c.reasons[0]}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                {answer.types.length > 0 && found.list.length === 0 && <p className="mt-2 text-[#3d3d3d]">Nobody working offers this right now. A coordinator has to find another way.</p>}
+                {found.list.length > 0 && <p className="mt-2 text-[#5f5f5f]">Starred people are your trusted ones and come first, then the closest. Tap the map to move the You spot. The numbers match the buildings on the map. A person confirms before anyone relies on it.{found.notWorking > 0 && ` ${found.notWorking} offer${found.notWorking > 1 ? "s" : ""} not working because the power is out.`}</p>}
+              </div>
+            )}
+          </section>
           <div role="group" aria-label="Map view" className="absolute right-4 top-3 flex rounded-md border border-[#d4d4d4] bg-white p-0.5 text-[13px]">
             {([["2D", false], ["3D", true]] as const).map(([label, v]) => (
               <button key={label} onClick={() => setThree(v)} aria-pressed={three === v}

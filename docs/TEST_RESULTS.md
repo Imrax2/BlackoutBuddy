@@ -55,4 +55,6 @@ All cases run against the real sample pack. Cases 13–16 change one value in a 
 - Resident view: map marks show no names and no red; life-critical cases read as "Needs help now". ✔
 - 3D view: renders the real outlines with markers, opening a need draws a white-cased arc between the two roofs. ✔
 - People tab: 18 rows, starring a person sorts them to the top, shows a star on the 2D map and in the key, and survives a reload (browser storage). ✔
-- **Not tested yet:** a live OpenRouter call (no key on the dev machine).
+- Operator update (11:30): automated tests 23 to 29 (zones, the three Mill Street needs wake up, R-06 stops working, shared capacity, offer end time against the estimate, water coverage). 09:30 / 11:30 switch in the browser reproduces the original numbers at 09:30 (8 active, 5 waiting, 3 matched, 4 not yet) and shows 11 / 6 / 5 / 1 at 11:30; Mill Street turns black on the map. ✔
+- Ask: tests 30 to 32 (keywords never guess, ranking with favourites, medical help covers two types, offers without power dropped). In the browser without a key: "where do I find medical help?" shows Ben Carver and the community centre, numbered on the map. ✔
+- **Not tested yet:** live Anthropic call for Ask (no key set here); a live OpenRouter call (no key on the dev machine).

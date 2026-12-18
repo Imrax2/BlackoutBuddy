@@ -13,7 +13,7 @@ Burch SaaS Hackathon, Card 5. Runs on the official sample pack: **Linden Hill, W
 | `web/public/data/` | A copy of the 4 CSVs the app loads |
 | `docs/DATA_MODEL.md` | Data model and matching rules |
 | `docs/TEST_RESULTS.md` | Results from our own testing |
-| `TEAM_LOG.md` | Every decision and every AI-tool use |
+| `WEB_LOG.md` | Every decision and every AI-tool use |
 
 ## Run it
 
@@ -71,3 +71,13 @@ The map is real OpenStreetMap data for **Fall Creek, Ithaca, New York**. Linden 
    - cites a field that isn't in the evidence,
    - promises anything, or
    - leaves out that a person must act.
+
+## The 11:30 operator update
+
+Storm Ilse took down the north feeder at 11:20 (`data/updates/2026-12-18-1130/`). The app keeps both snapshots: the **09:30 / 11:30** switch at the top of the queue flips between them, and "Changed since 09:30" lists what the matcher decided differently, computed from the two runs. The original sample pack is untouched.
+
+## Ask: "where do I find medical help?"
+
+The box at the top of the map. Put `ANTHROPIC_API_KEY=` in `web/.env.local` (never in git) to let the Anthropic API read the question; without it, keywords are used and the screen says so. The model only picks one kind of help. The offers are found by code (`web/src/lib/ask.ts`), trusted people first, and shown with numbers on the 2D and 3D map.
+
+The black **You** dot is a fake position (tap the map to move it). Ask lists confirmed offers first, then your trusted people, then the closest, with the distance on the drawn map.

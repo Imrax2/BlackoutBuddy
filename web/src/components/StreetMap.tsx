@@ -20,6 +20,11 @@ interface Props {
   place: Placement;
   role: "coordinator" | "resident";
   trusted: Set<string>;
+  /** household -> rank (1 = best) for the answer to "Ask" */
+  found: Map<string, number>;
+  /** the user's (fake) spot in local metres, and how to move it */
+  me: [number, number] | null;
+  onMove: (p: [number, number]) => void;
   selectedHousehold: string | null;
   link: { from: string; to: string; tone: "ok" | "warn" } | null; // household ids
   onSelect: (household_id: string) => void;
@@ -28,7 +33,7 @@ interface Props {
 const path = (pts: [number, number][], close = false) =>
   pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join("") + (close ? "Z" : "");
 
-export default function StreetMap({ data, run, place, role, trusted, selectedHousehold, link, onSelect }: Props) {
+export default function StreetMap({ data, run, place, role, trusted, found, me, onMove, selectedHousehold, link, onSelect }: Props) {
   // the resident view never shows who has a life-critical need: it reads as "needs help now", without names
   const privacy = (st: HouseStatus): HouseStatus => (role === "resident" && st === "critical" ? "need" : st);
   const [hover, setHover] = useState<{ b: Building; x: number; y: number } | null>(null);
@@ -41,6 +46,7 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
 
   // fit the frame to the panel: the view grows on the long side, so real streets fill it
   const box = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 4, h: 3 });
   useEffect(() => {
     const el = box.current;
@@ -64,7 +70,7 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
 
   return (
     <div ref={box} className="relative h-full w-full overflow-hidden">
-      <svg viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} className="h-full w-full" preserveAspectRatio="none"
+      <svg ref={svgRef} viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} className="h-full w-full" preserveAspectRatio="none"
         role="img" aria-label={`Map of Linden Hill households on real streets in ${place.town}`}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
@@ -75,7 +81,12 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
           </marker>
         </defs>
 
-        <rect x={x0} y={y0} width={vw} height={vh} fill="#eef0f3" />
+        <rect x={x0} y={y0} width={vw} height={vh} fill="#eef0f3" onClick={(e) => {
+          const svg = svgRef.current, m = svg?.getScreenCTM();
+          if (!svg || !m) return;
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+          onMove([Math.round(p.x), Math.round(p.y)]);
+        }} />
         {place.parks.map((p, i) => <path key={`p${i}`} d={path(p, true)} fill="#e3e8e1" />)}
         {place.water.map((w, i) => <path key={`w${i}`} d={path(w)} fill="none" stroke="#d3dce6" strokeWidth={10} strokeLinecap="round" />)}
 
@@ -118,6 +129,7 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
             (link && b.units.some((u) => u.household_id === link.from || u.household_id === link.to));
           const Icon = b.type && !(role === "resident" && b.status === "critical") ? TYPE_ICON[b.type] : null;
           const [cx, cy] = b.xy;
+          const rank = Math.min(...b.units.map((u) => found.get(u.household_id) ?? 99));
           const label = role === "resident" ? `${b.number} ${b.street}. ${s.label}` : `${b.number} ${b.street}: ${b.units.map((u) => u.name).join(", ")}. ${s.label}`;
           return (
             <g key={b.key} className="cursor-pointer outline-none" tabIndex={0} role="button" aria-label={label}
@@ -127,6 +139,12 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
               onMouseMove={(e) => setHover({ b, x: e.clientX, y: e.clientY })}
               onMouseLeave={() => setHover(null)}>
               <path d={path(b.shape, true)} fill={s.fill === "#fff" ? "#c9ccd2" : s.fill} opacity={0.35} />
+              {rank < 99 && (
+                <g>
+                  <circle cx={cx} cy={cy} r={M * 1.05} fill={INK} opacity={0.08} />
+                  <circle cx={cx} cy={cy} r={M * 0.95} fill="none" stroke={INK} strokeWidth={2.5} />
+                </g>
+              )}
               {selected && <rect x={cx - M / 2 - 4 * u} y={cy - M / 2 - 4 * u} width={M + 8 * u} height={M + 8 * u} rx={6 * u} fill="none" stroke={INK} strokeWidth={2.5} />}
               <rect x={cx - M / 2} y={cy - M / 2} width={M} height={M} rx={3 * u} fill={s.fill} stroke={s.fill === "#fff" ? s.stroke : "#fff"}
                 strokeWidth={1.6 * u} strokeDasharray={s.dash} />
@@ -135,6 +153,12 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
                 <g transform={`translate(${cx - M / 2 + u},${cy - M / 2 - u}) scale(${u})`}>
                   <circle r={5.5} fill="#fff" stroke={INK} strokeWidth={0.9} />
                   <Star x={-3.6} y={-3.6} width={7.2} height={7.2} fill={INK} color={INK} strokeWidth={1.2} aria-hidden />
+                </g>
+              )}
+              {rank < 99 && (
+                <g transform={`translate(${cx + M / 2 + u},${cy + M / 2 + u}) scale(${u})`}>
+                  <circle r={6.5} fill="#fff" stroke={INK} strokeWidth={1.2} />
+                  <text textAnchor="middle" dy={3.4} fill={INK} style={{ font: "700 9px var(--font-geist-sans)" }}>{rank}</text>
                 </g>
               )}
               {b.units.length > 1 && (
@@ -146,6 +170,13 @@ export default function StreetMap({ data, run, place, role, trusted, selectedHou
             </g>
           );
         })}
+        {/* you are here: a fake spot, tap the map to move it */}
+        {me && <g pointerEvents="none">
+          <circle cx={me[0]} cy={me[1]} r={M * 0.9} fill={INK} opacity={0.12} />
+          <circle cx={me[0]} cy={me[1]} r={M * 0.42} fill={INK} stroke="#fff" strokeWidth={2.2 * u} />
+          <text x={me[0]} y={me[1] - M * 0.75} textAnchor="middle" fill={INK} stroke="#fff" strokeWidth={3 * u} paintOrder="stroke"
+            style={{ font: `600 ${12 / k}px var(--font-geist-sans)` }}>You</text>
+        </g>}
       </svg>
 
       {/* street names as page text, so they stay 12px at any zoom */}

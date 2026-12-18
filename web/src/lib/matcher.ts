@@ -10,6 +10,9 @@
  *  - An unconfirmed offer is shown as a lead, never promised.
  *  - A need "if power goes out" is active only when its zone has no power.
  *  - Water needs are per day; water offers are a total stock.
+ *  - An offer with an end time is compared with the zone's expected_back. An offer that ends
+ *    before power is back is flagged for a person. expected_back is only an estimate, so the
+ *    matcher never turns it into a duration the data does not give.
  *
  * Every statement carries the CSV fields it used (Cite). If a field is
  * missing, or capacity and need can't be compared, the result says so and
@@ -27,6 +30,8 @@ export interface Option {
   reasons: string[];
   cites: Cite[];
   coverage?: string;
+  /** the offer is usable but something about it needs a person (for example it ends before power is back) */
+  warnings?: string[];
 }
 
 export interface NeedResult {
@@ -181,7 +186,7 @@ export function runMatcher(d: Dataset, now = NOW): MatchRun {
     // 3. evaluate every resource of the right type
     const options: Option[] = [];
     for (const r of d.resources.filter((x) => x.resource_type === need.need_type)) {
-      options.push(evaluate(need, r, hh.get(r.household_id)!, zone, used, now));
+      options.push(evaluate(need, r, hh.get(r.household_id)!, zone, used, now, z));
     }
     const rank: Record<Verdict, number> = { usable: 0, unclear: 1, lead: 2, no_room: 3, not_working: 4 };
     options.sort((a, b) => rank[a.verdict] - rank[b.verdict]);
@@ -194,6 +199,7 @@ export function runMatcher(d: Dataset, now = NOW): MatchRun {
 
     if (usable) {
       match = usable.resource_id;
+      handoff_reasons.push(...(usable.warnings ?? []));
       const u = units(need.need_type, d.resources.find((r) => r.resource_id === match)!.capacity, need.details);
       used.set(match, (used.get(match) ?? 0) + (u.demand ?? 0));
       sharedWith.set(match, [...(sharedWith.get(match) ?? []), need.need_id]);
@@ -202,6 +208,9 @@ export function runMatcher(d: Dataset, now = NOW): MatchRun {
         status = "confirm";
         handoff_reasons.push("Life-critical need: a person must confirm this match before anyone relies on it.");
         summary = `Proposed: ${match} at ${owner.name}. The coordinator must confirm it.`;
+      } else if (usable.warnings?.length) {
+        status = "check";
+        summary = `${match} at ${owner.name} fits, but a person has to check it first.`;
       } else {
         status = "matched";
         summary = `Matched to ${match} at ${owner.name} (${owner.address}).`;
@@ -234,10 +243,14 @@ export function runMatcher(d: Dataset, now = NOW): MatchRun {
     if (r.resource_type !== "drinking water") continue;
     const stock = num(r.capacity, /^(\d+)\s*litres?$/i)!;
     const daily = used.get(rid)!;
+    const home = zone.get(hh.get(d.needs.find((n) => n.need_id === needIds[0])!.household_id)!.zone)!;
+    const back = home.power === "off" && home.expected_back ? home.expected_back : null;
+    const hours = back ? Math.round((toMs(back) - now) / 3600000) : null;
     for (const nid of needIds) {
       const o = results.get(nid)!.options.find((x) => x.resource_id === rid)!;
       o.coverage = `${stock} litres ÷ ${daily} litres a day promised = ${Math.floor(stock / daily)} full day${Math.floor(stock / daily) === 1 ? "" : "s"} of water` +
-        (needIds.length > 1 ? ` (shared by ${needIds.join(", ")})` : "");
+        (needIds.length > 1 ? ` (shared by ${needIds.join(", ")})` : "") +
+        (back && hours != null ? `. Estimated return of power: ${back}, about ${hours} hours from now.` : "");
     }
   }
 
@@ -245,8 +258,9 @@ export function runMatcher(d: Dataset, now = NOW): MatchRun {
 }
 
 function evaluate(need: Need, r: Resource, owner: Household, zone: Map<string, { zone: string; power: string; streets: string }>,
-  used: Map<string, number>, now: number): Option {
+  used: Map<string, number>, now: number, needZone: { zone: string; power: string; streets: string; expected_back?: string | null }): Option {
   const reasons: string[] = [];
+  const warnings: string[] = [];
   const cites: Cite[] = [c("resources.csv", r.resource_id, "resource_type", r.resource_type)];
   const rz = zone.get(owner.zone)!;
 
@@ -256,20 +270,31 @@ function evaluate(need: Need, r: Resource, owner: Household, zone: Map<string, {
     cites.push(c("zones.csv", rz.zone, "power", rz.power));
     if (rz.power !== "on") {
       reasons.push(`Runs on grid power and zone ${rz.zone} (${rz.streets}) has no power, so it is not working.`);
-      return { resource_id: r.resource_id, verdict: "not_working", reasons, cites };
+      return { resource_id: r.resource_id, verdict: "not_working", reasons, cites, warnings };
     }
     reasons.push(`On grid power in zone ${rz.zone}, which has power.`);
   } else if (r.power_source === "generator") {
     cites.push(c("resources.csv", r.resource_id, "available_until", r.available_until));
     if (!r.available_until) {
       reasons.push("Generator with no end time (available_until is missing). A person must ask how long it runs.");
-      return { resource_id: r.resource_id, verdict: "unclear", reasons, cites };
+      return { resource_id: r.resource_id, verdict: "unclear", reasons, cites, warnings };
     }
     if (toMs(r.available_until) <= now) {
       reasons.push(`Generator stopped at ${r.available_until}.`);
-      return { resource_id: r.resource_id, verdict: "not_working", reasons, cites };
+      return { resource_id: r.resource_id, verdict: "not_working", reasons, cites, warnings };
     }
     reasons.push(`Generator runs until ${r.available_until}.`);
+    // outage horizon: compare the end time with the estimated return of the NEED's zone
+    if (needZone.power === "off" && needZone.expected_back) {
+      cites.push(c("zones.csv", needZone.zone, "expected_back", needZone.expected_back));
+      if (toMs(r.available_until) < toMs(needZone.expected_back)) {
+        const w = `Ends ${r.available_until}, before the estimated return of power in zone ${needZone.zone} (${needZone.expected_back}). Nothing is known about how the need is covered after that.`;
+        reasons.push(w);
+        warnings.push(w);
+      } else {
+        reasons.push(`Estimated return of power in zone ${needZone.zone} is ${needZone.expected_back}. That is only an estimate: if power is later than ${r.available_until}, this offer ends first.`);
+      }
+    }
   } else {
     reasons.push("Needs no power.");
   }
@@ -278,7 +303,7 @@ function evaluate(need: Need, r: Resource, owner: Household, zone: Map<string, {
   cites.push(c("resources.csv", r.resource_id, "confirmed", r.confirmed ? "yes" : "no"));
   if (!r.confirmed) {
     reasons.push("Not confirmed by the coordinator (confirmed = no). Shown as a lead only, never promised.");
-    return { resource_id: r.resource_id, verdict: "lead", reasons, cites };
+    return { resource_id: r.resource_id, verdict: "lead", reasons, cites, warnings };
   }
   cites.push(c("resources.csv", r.resource_id, "confirmed_by", r.confirmed_by), c("resources.csv", r.resource_id, "confirmed_at", r.confirmed_at));
   reasons.push(`Confirmed by ${r.confirmed_by} at ${r.confirmed_at}.`);
@@ -287,27 +312,27 @@ function evaluate(need: Need, r: Resource, owner: Household, zone: Map<string, {
   cites.push(c("resources.csv", r.resource_id, "capacity", r.capacity));
   if (r.capacity == null) {
     reasons.push("Capacity is missing, so we can't say there is room. A person must ask.");
-    return { resource_id: r.resource_id, verdict: "unclear", reasons, cites };
+    return { resource_id: r.resource_id, verdict: "unclear", reasons, cites, warnings };
   }
   const u = units(need.need_type, r.capacity, need.details);
   if (u.why) {
     reasons.push(`No room: ${u.why}.`);
-    return { resource_id: r.resource_id, verdict: "no_room", reasons, cites };
+    return { resource_id: r.resource_id, verdict: "no_room", reasons, cites, warnings };
   }
   if (u.capacity == null || u.demand == null) {
     if (r.notes) cites.push(c("resources.csv", r.resource_id, "notes", r.notes));
     reasons.push(`Capacity "${r.capacity}" can't be compared with the need "${need.details}"` +
       (r.notes ? ` (owner's note: "${r.notes}")` : "") + ". A person must check.");
-    return { resource_id: r.resource_id, verdict: "unclear", reasons, cites };
+    return { resource_id: r.resource_id, verdict: "unclear", reasons, cites, warnings };
   }
   const left = u.capacity - (used.get(r.resource_id) ?? 0);
   if (left < u.demand) {
     reasons.push(`No room left: ${left} of ${u.capacity} ${u.unit} free, the need is ${u.demand}.`);
-    return { resource_id: r.resource_id, verdict: "no_room", reasons, cites };
+    return { resource_id: r.resource_id, verdict: "no_room", reasons, cites, warnings };
   }
   reasons.push(need.need_type === "drinking water"
     ? `${u.capacity} litres in stock; the need is ${u.demand} litres a day.`
     : `Room: ${left} of ${u.capacity} ${u.unit} free, the need is ${u.demand}` +
       (need.need_type === "phone charging" ? " (assumes one phone per socket)." : "."));
-  return { resource_id: r.resource_id, verdict: "usable", reasons, cites };
+  return { resource_id: r.resource_id, verdict: "usable", reasons, cites, warnings };
 }

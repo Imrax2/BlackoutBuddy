@@ -61,12 +61,23 @@ export function buildDataset(csv: { zones: string; households: string; needs: st
   return { zones, households, needs, resources };
 }
 
-export async function loadDataset(base = "/data"): Promise<Dataset> {
+/**
+ * Two dated snapshots of the same neighbourhood. Only zones.csv and the clock differ:
+ * the 11:30 snapshot is the operator update (data/updates/2026-12-18-1130/).
+ */
+export const SNAPSHOTS = [
+  { id: "0930", label: "09:30", now_text: "2026-12-18 09:30", zones: "zones.csv" },
+  { id: "1130", label: "11:30", now_text: "2026-12-18 11:30", zones: "zones.update-1130.csv" },
+] as const;
+export type SnapshotId = (typeof SNAPSHOTS)[number]["id"];
+
+export async function loadDataset(snapshot: SnapshotId = "1130", base = "/data"): Promise<Dataset> {
+  const snap = SNAPSHOTS.find((s) => s.id === snapshot)!;
   const get = (f: string) => fetch(`${base}/${f}`).then((r) => r.text());
   const [zones, households, needs, resources] = await Promise.all(
-    ["zones.csv", "households.csv", "needs.csv", "resources.csv"].map(get),
+    [snap.zones, "households.csv", "needs.csv", "resources.csv"].map(get),
   );
-  return buildDataset({ zones, households, needs, resources });
+  return { ...buildDataset({ zones, households, needs, resources }), now_text: snap.now_text };
 }
 
 /** "2026-12-18 07:15" -> "07:15" today, else "18 Dec 07:15" / "10 Oct". */

@@ -26,6 +26,9 @@ interface Props {
   place: Placement;
   role: "coordinator" | "resident";
   trusted: Set<string>;
+  found: Map<string, number>;
+  me: [number, number] | null;
+  onMove: (p: [number, number]) => void;
   selectedHousehold: string | null;
   link: { from: string; to: string; tone: "ok" | "warn" } | null;
   onSelect: (household_id: string) => void;
@@ -75,7 +78,7 @@ function groundTexture(place: Placement, offLines: XY[][]) {
 
 const wallColour = (s: (typeof HOUSE_STATUS)[HouseStatus]) => (s.fill === "#fff" ? "#f7f7f7" : s.fill);
 
-export default function Map3D({ data, run, place, role, trusted, selectedHousehold, link, onSelect }: Props) {
+export default function Map3D({ data, run, place, role, trusted, found, me, onMove, selectedHousehold, link, onSelect }: Props) {
   const privacy = (st: HouseStatus): HouseStatus => (role === "resident" && st === "critical" ? "need" : st);
   const box = useRef<HTMLDivElement>(null);
   const markerEls = useRef(new Map<string, HTMLElement>());
@@ -83,6 +86,10 @@ export default function Map3D({ data, run, place, role, trusted, selectedHouseho
   const houseMeshes = useRef(new Map<string, THREE.Mesh>());
   const linkGroup = useRef<THREE.Group | null>(null);
   const paint = useRef<(() => void) | null>(null);
+  const meEl = useRef<HTMLSpanElement | null>(null);
+  const meRef = useRef(me);
+  const moveRef = useRef(onMove);
+  useEffect(() => { meRef.current = me; moveRef.current = onMove; });
   // this component only renders in the browser (loaded with ssr: false), so the check can run here
   const [failed] = useState(() => !document.createElement("canvas").getContext("webgl2"));
   const [hover, setHover] = useState<{ b: Building; x: number; y: number } | null>(null);
@@ -183,9 +190,27 @@ export default function Map3D({ data, run, place, role, trusted, selectedHouseho
       elx.style.visibility = visible ? "visible" : "hidden";
       elx.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
     };
+    // a tap (not a drag) on the ground moves the user's fake spot
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    let down: [number, number] | null = null;
+    const onDown = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) { down = null; return; }
+      down = null;
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObject(ground)[0];
+      if (hit) moveRef.current([Math.round(hit.point.x), Math.round(hit.point.z)]);
+    };
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
+    const meAnchor = new THREE.Vector3();
     let raf = 0;
     const tick = () => {
       controls.update();
+      if (meRef.current) { meAnchor.set(meRef.current[0], 1, meRef.current[1]); place2d(meEl.current ?? undefined, meAnchor); }
+      else if (meEl.current) meEl.current.style.visibility = "hidden";
       renderer.render(scene, camera);
       for (const [k, p] of anchors) place2d(markerEls.current.get(k), p);
       for (const [k, p] of labelAnchors) place2d(labelEls.current.get(k), p);
@@ -194,6 +219,8 @@ export default function Map3D({ data, run, place, role, trusted, selectedHouseho
     tick();
 
     return () => {
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
@@ -249,6 +276,12 @@ export default function Map3D({ data, run, place, role, trusted, selectedHouseho
 
   return (
     <div ref={box} className="relative h-full w-full touch-none overflow-hidden" aria-label={`3D map of Linden Hill households on real buildings in ${place.town}`}>
+      <span ref={meEl} aria-label="You are here" className="pointer-events-none absolute left-0 top-0" style={{ visibility: "hidden" }}>
+        <span className="relative block -translate-x-1/2 -translate-y-1/2">
+          <span className="block h-4 w-4 rounded-full border-2 border-white bg-[#141414]" />
+          <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-semibold text-[#141414] [text-shadow:0_0_3px_#fff,0_0_3px_#fff]">You</span>
+        </span>
+      </span>
       {labels.map(([name]) => (
         <span key={name} ref={(n) => { if (n) labelEls.current.set(name, n); else labelEls.current.delete(name); }} aria-hidden
           className={`pointer-events-none absolute left-0 top-0 whitespace-nowrap text-xs font-medium ${off.has(name) ? "text-[#141414]" : "text-[#3d3d3d]"}`}
@@ -269,11 +302,16 @@ export default function Map3D({ data, run, place, role, trusted, selectedHouseho
             onMouseEnter={(e) => setHover({ b, x: e.clientX, y: e.clientY })} onMouseLeave={() => setHover(null)}
             className="absolute left-0 top-0 focus-visible:outline-none" style={{ visibility: "hidden" }}>
             <span className="relative block -translate-x-1/2 -translate-y-full">
-              <span className={`grid h-6 w-6 place-items-center rounded-[5px] ${selected ? "ring-2 ring-[#141414] ring-offset-2" : ""}`}
+              <span className={`grid h-6 w-6 place-items-center rounded-[5px] ${selected || b.units.some((u) => found.has(u.household_id)) ? "ring-2 ring-[#141414] ring-offset-2" : ""}`}
                 style={{ background: s.fill, border: `1.5px ${s.dash ? "dashed" : "solid"} ${s.fill === "#fff" ? s.stroke : "#fff"}` }}>
                 {Icon && <Icon size={13} strokeWidth={2} color={s.icon} aria-hidden />}
               </span>
               <span className="mx-auto block h-2 w-px bg-[#141414]/50" />
+              {b.units.some((u) => found.has(u.household_id)) && (
+                <span className="absolute -bottom-1 -right-3 grid h-4 w-4 place-items-center rounded-full bg-white text-[10px] font-bold text-[#141414] ring-1 ring-[#141414]">
+                  {Math.min(...b.units.map((u) => found.get(u.household_id) ?? 99))}
+                </span>
+              )}
               {b.units.some((u) => trusted.has(u.household_id)) && (
                 <span className="absolute -left-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-white ring-1 ring-[#141414]" title="Trusted">
                   <Star size={10} strokeWidth={1.5} fill="#141414" color="#141414" aria-label="Trusted" />
