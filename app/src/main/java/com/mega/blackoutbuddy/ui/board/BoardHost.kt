@@ -71,7 +71,7 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
             modifier = Modifier
                 .blur(blur)
                 .graphicsLayer { alpha = fade },
-            renderCard = { _, card, mod ->
+            renderCard = { _, card, form, mod ->
                 var h by remember { mutableIntStateOf(0) }
                 Box(mod.heightIn(min = with(density) { h.toDp() })) {
                     AnimatedVisibility(
@@ -82,6 +82,8 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
                         MatchCard(
                             card = card,
                             onClick = { vm.select(card.need.needId) },
+                            compact = form == CardForm.COMPACT,
+                            action = if (form == CardForm.URGENT) "Review and confirm" else null,
                             modifier = Modifier
                                 .onSizeChanged { h = it.height }
                                 .then(

@@ -41,6 +41,11 @@ data class CardUi(
     val ownerZone: Zone? = null,
 ) {
     val lifeCritical: Boolean get() = need.lifeCritical
+
+    /** Same test as MatchEngine.counts().needEva: this match still needs Eva. Read-only. */
+    val needsEva: Boolean
+        get() = !evaConfirmed &&
+            match.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
 }
 
 data class UiState(

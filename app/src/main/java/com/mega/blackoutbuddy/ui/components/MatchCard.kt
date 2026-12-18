@@ -10,7 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -79,7 +82,7 @@ fun StatusLine(card: CardUi, modifier: Modifier = Modifier) {
                 .background(dot),
         )
         Spacer(Modifier.width(8.dp))
-        val text = if (card.lifeCritical) "Life-critical · ${card.need.needType}" else word
+        val text = if (card.lifeCritical) "Life-critical" else word
         Text(text, style = MaterialTheme.typography.labelMedium, color = wordColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -88,8 +91,16 @@ fun StatusLine(card: CardUi, modifier: Modifier = Modifier) {
  * Match card. Full form: status + age, sentence title, From → To, badge + place.
  * Compact form (second and later critical cards): status, title and age on two short rows.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MatchCard(card: CardUi, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun MatchCard(
+    card: CardUi,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    /** Big amber button at the bottom ("Review and confirm"). Opens the same detail. */
+    action: String? = null,
+) {
     val interaction = remember { MutableInteractionSource() }
     val reduced = LocalReducedMotion.current
 
@@ -139,16 +150,17 @@ fun MatchCard(card: CardUi, onClick: () -> Unit, modifier: Modifier = Modifier, 
         Spacer(Modifier.height(4.dp))
         Text(fromTo(card), style = MaterialTheme.typography.bodySmall, color = if (card.lost) BB.text else BB.textDim)
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             TrustBadge(card.match.trust, card.lifeCritical, card.evaConfirmed)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                offerPlace(card),
-                style = MonoStyle.meta,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            val place = offerPlace(card)
+            if (place.isNotEmpty()) Text(place, style = MonoStyle.meta)
+        }
+        if (action != null) {
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton(action, onClick = onClick)
         }
     }
 }
