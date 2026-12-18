@@ -21,10 +21,10 @@ import com.mega.blackoutbuddy.R
 import androidx.compose.ui.unit.sp
 
 private val Colors = darkColorScheme(
-    primary = BB.amber,
-    onPrimary = Color.Black,
-    secondary = BB.amber,
-    onSecondary = Color.Black,
+    primary = BB.blue,
+    onPrimary = BB.onBlue,
+    secondary = BB.blue,
+    onSecondary = BB.onBlue,
     background = BB.bg,
     onBackground = BB.text,
     surface = BB.surface,

@@ -16,7 +16,7 @@ import com.mega.blackoutbuddy.ui.theme.BB
  * [strength] 0..1 lets callers animate the glow in and out.
  */
 fun Modifier.glow(
-    color: Color = BB.amberGlow,
+    color: Color = BB.blueGlow,
     radius: Dp = 24.dp,
     corner: Dp = 22.dp,
     strength: Float = 1f,
@@ -39,7 +39,7 @@ fun Modifier.glow(
 }
 
 /** Round glow, for dots, knobs and pins. */
-fun Modifier.glowCircle(color: Color = BB.amberGlow, radius: Dp = 18.dp, strength: Float = 1f): Modifier =
+fun Modifier.glowCircle(color: Color = BB.blueGlow, radius: Dp = 18.dp, strength: Float = 1f): Modifier =
     if (strength <= 0f) this else drawBehind {
         val steps = 8
         val base = size.minDimension / 2f

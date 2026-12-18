@@ -81,7 +81,7 @@ import com.mega.blackoutbuddy.ui.theme.Motion
 
 /**
  * Match detail (DESIGN_v2): back, critical pill + age, sentence title, Needs card -> connector ->
- * Can help card (amber glow), the reason as one sentence, evidence chips, warnings.
+ * Can help card (blue glow), the reason as one sentence, evidence chips, warnings.
  * SlideToConfirm + Call / Draft SMS are pinned to the bottom.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -340,9 +340,9 @@ private fun Connector(card: CardUi) {
             Modifier
                 .width(2.dp)
                 .height(34.dp)
-                .background(Brush.verticalGradient(listOf(BB.sheetLine, if (card.resource != null) BB.amber else BB.sheetLine))),
+                .background(Brush.verticalGradient(listOf(BB.sheetLine, if (card.resource != null) BB.blue else BB.sheetLine))),
         )
         Spacer(Modifier.width(12.dp))
-        Text(text, style = MonoStyle.of(13, color = if (card.resource != null) BB.amber else BB.textDim))
+        Text(text, style = MonoStyle.of(13, color = if (card.resource != null) BB.blue else BB.textDim))
     }
 }

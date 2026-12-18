@@ -185,11 +185,11 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             maxLines = 8,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BB.amber,
+                focusedBorderColor = BB.blue,
                 unfocusedBorderColor = BB.line,
                 focusedContainerColor = BB.surface,
                 unfocusedContainerColor = BB.surface,
-                cursorColor = BB.amber,
+                cursorColor = BB.blue,
             ),
         )
 
@@ -279,28 +279,28 @@ private fun IntakeCard(review: IntakeReview, type: String?, critical: Boolean?) 
         EvidenceChip("from: '${review.details}'")
         review.question?.let {
             Text(
-                it, style = MaterialTheme.typography.bodyLarge, color = BB.amber,
-                modifier = Modifier.padding(top = 12.dp).background(BB.amberTint, RoundedCornerShape(16.dp)).padding(14.dp),
+                it, style = MaterialTheme.typography.bodyLarge, color = BB.blue,
+                modifier = Modifier.padding(top = 12.dp).background(BB.blueTint, RoundedCornerShape(16.dp)).padding(14.dp),
             )
         }
     }
 }
 
-/** NeedTile: 84dp, radius 20, icon top-left, 16sp 700 label bottom. Selected = 2dp amber border, #1E1206, faint glow. */
+/** NeedTile: 84dp, radius 20, icon top-left, 16sp 700 label bottom. Selected = 2dp blue border, blue tint, faint glow. */
 @Composable
 private fun NeedTile(type: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
-    val bg by animateColorAsState(if (selected) BB.amberDeep else BB.surface, Motion.default(), label = "tileBg")
-    val iconColor by animateColorAsState(if (selected) BB.amber else BB.textDim, Motion.default(), label = "tileIcon")
+    val bg by animateColorAsState(if (selected) BB.blueTint else BB.surface, Motion.default(), label = "tileBg")
+    val iconColor by animateColorAsState(if (selected) BB.blue else BB.textDim, Motion.default(), label = "tileIcon")
     Column(
         modifier
             .pressScale(interaction)
             .defaultMinSize(minHeight = 84.dp)
-            .then(if (selected) Modifier.glow(BB.amber.copy(alpha = 0.18f), 22.dp, 20.dp) else Modifier)
+            .then(if (selected) Modifier.glow(BB.blueGlow, 22.dp, 20.dp) else Modifier)
             .clip(shape)
             .background(bg)
-            .border(if (selected) 2.dp else 1.dp, if (selected) BB.amber else BB.sheetLine, shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) BB.blue else BB.sheetLine, shape)
             .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -318,7 +318,7 @@ private fun ChoicePill(label: String, selected: Boolean, danger: Boolean, modifi
     val bg by animateColorAsState(
         when {
             selected && danger -> Color(0xFF2A1213)
-            selected -> BB.amberTint
+            selected -> BB.blueTint
             else -> BB.surface
         },
         Motion.default(),
@@ -326,7 +326,7 @@ private fun ChoicePill(label: String, selected: Boolean, danger: Boolean, modifi
     )
     val (border, text) = when {
         selected && danger -> BB.critical to BB.criticalText
-        selected -> BB.amber to BB.amber
+        selected -> BB.blue to BB.blue
         else -> BB.line to BB.text
     }
     Text(
@@ -371,6 +371,6 @@ private fun ResultCard(c: CardUi, onOpen: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         TrustBadge(c.match.trust, c.lifeCritical, c.evaConfirmed)
         Spacer(Modifier.height(8.dp))
-        Text("See details", style = MaterialTheme.typography.labelLarge, color = BB.amber)
+        Text("See details", style = MaterialTheme.typography.labelLarge, color = BB.blue)
     }
 }

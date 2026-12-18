@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Floating pill nav, centred 22dp above the bottom. rgba(30,30,30,.92) with a 1dp #333 line.
- * One solid amber pill slides between tabs on the default spring.
+ * One solid blue pill slides between tabs on the default spring.
  */
 @Composable
 fun PillNav(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -82,11 +82,11 @@ fun PillNav(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
                 .offset(x = x)
                 .size(itemW, itemH)
                 .clip(CircleShape)
-                .background(BB.amber),
+                .background(BB.blue),
         )
         Row(Modifier.selectableGroup()) {
             labels.forEachIndexed { i, label ->
-                val c by animateColorAsState(if (i == selected) Color.Black else BB.text, Motion.default(), label = "navText")
+                val c by animateColorAsState(if (i == selected) BB.onBlue else BB.text, Motion.default(), label = "navText")
                 val interaction = remember { MutableInteractionSource() }
                 Box(
                     Modifier
@@ -192,12 +192,12 @@ fun EmptyState(title: String, action: String, onAction: () -> Unit, modifier: Mo
             }
             drawPath(roof, BB.textDim, style = stroke)
             drawRect(BB.textDim, Offset(w * 0.24f, w * 0.46f), androidx.compose.ui.geometry.Size(w * 0.52f, w * 0.38f), style = stroke)
-            drawRect(BB.amber, Offset(w * 0.42f, w * 0.56f), androidx.compose.ui.geometry.Size(w * 0.16f, w * 0.14f))
+            drawRect(BB.blue, Offset(w * 0.42f, w * 0.56f), androidx.compose.ui.geometry.Size(w * 0.16f, w * 0.14f))
         }
         Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Text(action, style = MaterialTheme.typography.labelLarge, color = BB.amber)
+        Text(action, style = MaterialTheme.typography.labelLarge, color = BB.blue)
     }
 }
 

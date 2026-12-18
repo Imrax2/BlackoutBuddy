@@ -217,12 +217,12 @@ private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -
     }
 }
 
-/** HeroNumber: 112sp mono. Amber with a soft glow when someone needs Eva, text colour at zero. */
+/** HeroNumber: 112sp mono. Blue with a soft glow when someone needs Eva, text colour at zero. */
 @Composable
 private fun Hero(plan: BoardPlan, line: String) {
     val n = plan.needEva.size
     val reduced = LocalReducedMotion.current
-    val color by animateColorAsState(if (n > 0) BB.amber else BB.text, Motion.default(), label = "heroColor")
+    val color by animateColorAsState(if (n > 0) BB.blue else BB.text, Motion.default(), label = "heroColor")
     val glow by animateFloatAsState(if (n > 0) 1f else 0f, Motion.default(), label = "heroGlow")
     Column(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
@@ -239,7 +239,7 @@ private fun Hero(plan: BoardPlan, line: String) {
                 "$value",
                 style = MonoStyle.hero.copy(
                     color = color,
-                    shadow = Shadow(BB.amber.copy(alpha = 0.35f * glow), blurRadius = 60f),
+                    shadow = Shadow(BB.blueGlow.copy(alpha = BB.blueGlow.alpha * glow), blurRadius = 60f),
                 ),
             )
         }

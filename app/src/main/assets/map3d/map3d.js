@@ -8,7 +8,7 @@ import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 
 const C = {
   ground: "#050505", road: "#161616", noPower: "#2A2A2A", building: "#1A1A1A",
-  amber: "#FF9230", critical: "#E5484D",
+  blue: "#4C8DF6", critical: "#E5484D",
 };
 const ROAD_W = { primary: 13, secondary: 12, tertiary: 11, residential: 9, unclassified: 8, living_street: 7 };
 const MARGIN = 300;
@@ -231,16 +231,16 @@ function paintHouseholds() {
     }
     const top = [...b.units].sort((x, y) => RANK[x.status] - RANK[y.status])[0];
     mesh.userData.householdId = top.id;
-    // Lit windows: households in powered zones glow amber.
+    // Lit windows: households in powered zones glow blue.
     const lit = b.units.some((u) => zoneOn.get(u.zone));
     const mat = mesh.material;
     mat.color.set(C.building);
-    mat.emissive.set(C.amber);
+    mat.emissive.set(C.blue);
     // Windows light up (or go dark) one building after another, 30 ms apart, under 600 ms each.
     fades.set(mesh, { from: mat.emissiveIntensity, to: lit ? 0.6 : 0, start: performance.now() + order++ * 30 });
 
     if (top.status === "critical" || top.status === "helper") {
-      const colour = top.status === "critical" ? C.critical : C.amber;
+      const colour = top.status === "critical" ? C.critical : C.blue;
       const m = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: colour, transparent: true }));
       m.position.set(b.p.xy[0], height + 9, b.p.xy[1]);
       m.userData.householdId = top.id;

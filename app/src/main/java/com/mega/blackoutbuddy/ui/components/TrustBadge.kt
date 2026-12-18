@@ -26,7 +26,7 @@ data class BadgeLook(val label: String, val fill: Color, val text: Color)
 
 fun badgeLook(trust: Trust, lifeCritical: Boolean, evaConfirmed: Boolean): BadgeLook = when {
     evaConfirmed -> BadgeLook("Confirmed by Eva", BB.confirmed.copy(alpha = 0.18f), BB.confirmedText)
-    trust == Trust.EVA_MUST_CONFIRM -> BadgeLook("Eva must confirm", BB.amberTint, BB.amber)
+    trust == Trust.EVA_MUST_CONFIRM -> BadgeLook("Eva must confirm", BB.blueTint, BB.blue)
     trust == Trust.CONFIRMED -> BadgeLook("Confirmed", BB.confirmed.copy(alpha = 0.18f), BB.confirmedText)
     trust == Trust.LEAD -> BadgeLook("Lead · not promised", BB.lead.copy(alpha = 0.18f), BB.leadText)
     trust == Trust.UNCLEAR -> BadgeLook("Unclear", BB.unclear.copy(alpha = 0.16f), BB.unclearText)

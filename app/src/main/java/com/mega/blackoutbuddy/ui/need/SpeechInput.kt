@@ -110,6 +110,6 @@ internal fun SpeechInput(onText: (String) -> Unit, onMessage: (String) -> Unit) 
         RoundButton("Speak your need", Modifier.size(56.dp), onClick = {
             if (SpeechRecognizer.isRecognitionAvailable(context)) permission.launch(Manifest.permission.RECORD_AUDIO)
             else message("Voice input unavailable. You can type instead.")
-        }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, tint = BB.amber) }
+        }) { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, tint = BB.blue) }
     }
 }

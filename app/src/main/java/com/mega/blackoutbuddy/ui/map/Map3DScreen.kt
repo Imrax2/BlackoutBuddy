@@ -95,7 +95,7 @@ fun Map3DScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LegendDot(BB.critical, "Life-critical")
-                LegendDot(BB.amber, "Helper")
+                LegendDot(BB.blue, "Helper")
                 LegendDot(BB.powerOffZone, "No power")
             }
             Spacer(Modifier.weight(1f))

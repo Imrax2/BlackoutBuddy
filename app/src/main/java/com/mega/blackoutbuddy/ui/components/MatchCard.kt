@@ -70,7 +70,7 @@ fun StatusLine(card: CardUi, modifier: Modifier = Modifier) {
         card.lifeCritical -> Triple(if (card.evaConfirmed) BB.confirmed else BB.critical, "Life-critical", BB.criticalText)
         card.match.trust == Trust.LEAD -> Triple(BB.lead, typeLabel(card.need.needType), BB.textDim)
         card.match.resourceId == null -> Triple(BB.textDim, typeLabel(card.need.needType), BB.textDim)
-        else -> Triple(BB.amber, typeLabel(card.need.needType), BB.textDim)
+        else -> Triple(BB.blue, typeLabel(card.need.needType), BB.textDim)
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -98,7 +98,7 @@ fun MatchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    /** Big amber button at the bottom ("Review and confirm"). Opens the same detail. */
+    /** Big blue button at the bottom ("Review and confirm"). Opens the same detail. */
     action: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }

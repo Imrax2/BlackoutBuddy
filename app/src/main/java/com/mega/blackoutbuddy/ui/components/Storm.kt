@@ -95,12 +95,12 @@ fun NoticeBanner(notice: OperatorNotice, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .background(BB.amberDeep, shape)
-            .border(1.dp, BB.amber.copy(alpha = 0.45f), shape)
+            .background(BB.blueTint, shape)
+            .border(1.dp, BB.blue.copy(alpha = 0.45f), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Operator notice ${Times.hhmm(notice.at)}. ${notice.text}" },
     ) {
-        Text("Operator notice ${Times.hhmm(notice.at)}", style = MonoStyle.of(12, color = BB.amber))
+        Text("Operator notice ${Times.hhmm(notice.at)}", style = MonoStyle.of(12, color = BB.blue))
         Text(notice.text, style = MaterialTheme.typography.bodyMedium, color = BB.text)
     }
 }

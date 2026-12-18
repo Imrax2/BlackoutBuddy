@@ -20,11 +20,10 @@ object BB {
     /** Passes AA on #000 and #111. */
     val textDim = Color(0xFFB4B4B4)
 
-    val amber = Color(0xFFFF9230)
-    val amberGlow = amber.copy(alpha = 0.45f)
-    val amberTint = amber.copy(alpha = 0.16f)
-    /** Selected NeedTile fill. */
-    val amberDeep = Color(0xFF1E1206)
+    val blue = Color(0xFF4C8DF6)
+    val onBlue = Color.White
+    val blueGlow = blue.copy(alpha = 0.20f)
+    val blueTint = blue.copy(alpha = 0.20f)
 
     val critical = Color(0xFFE5484D)
     val criticalText = Color(0xFFFF9592)

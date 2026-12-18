@@ -83,8 +83,8 @@ private val SLIDER_START: LocalDateTime = LocalDateTime.of(2026, 12, 18, 6, 0)
 private val SLIDER_END: LocalDateTime = LocalDateTime.of(2026, 12, 24, 12, 0)
 private val clockFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.UK)
 
-/** Amber at ~22% over bg, pre-composited so the band stays opaque. */
-private val PoweredFill = Color(0xFF3E2A0A)
+/** Blue at 20% over bg, pre-composited so the band stays opaque. */
+private val PoweredFill = Color(0xFF0F1C31)
 
 /**
  * Map tab: the full-screen 3D map with a legend chip, recenter button and the ZoneSheet.
@@ -209,7 +209,7 @@ private fun StreetMap(state: UiState, onToggle: (String) -> Unit) {
                 for (g in 1..4) {
                     val e = g * 3.dp.toPx()
                     drawRoundRect(
-                        color = BB.amber.copy(alpha = 0.06f * p),
+                        color = BB.blueGlow.copy(alpha = BB.blueGlow.alpha * p / 4),
                         topLeft = Offset(r.left - e, r.top - e),
                         size = Size(r.width + 2 * e, r.height + 2 * e),
                         cornerRadius = CornerRadius(radius.x + e),
@@ -217,12 +217,12 @@ private fun StreetMap(state: UiState, onToggle: (String) -> Unit) {
                 }
             }
             drawRoundRect(lerp(BB.powerOff, PoweredFill, p), r.topLeft, r.size, radius)
-            drawRoundRect(lerp(BB.line, BB.amber.copy(alpha = 0.7f), p), r.topLeft, r.size, radius, style = Stroke(1.dp.toPx()))
+            drawRoundRect(lerp(BB.line, BB.blue.copy(alpha = 0.7f), p), r.topLeft, r.size, radius, style = Stroke(1.dp.toPx()))
 
             // Zone letter + street name
             val letterC = Offset(r.left + padX + 10.dp.toPx(), r.top + 22.dp.toPx())
-            drawCircle(lerp(BB.surfaceHigh, BB.amber, p), 11.dp.toPx(), letterC)
-            val letter = measurer.measure(z.zone, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (p > 0.5f) Color.Black else BB.text))
+            drawCircle(lerp(BB.surfaceHigh, BB.blue, p), 11.dp.toPx(), letterC)
+            val letter = measurer.measure(z.zone, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (p > 0.5f) BB.onBlue else BB.text))
             drawText(letter, topLeft = Offset(letterC.x - letter.size.width / 2f, letterC.y - letter.size.height / 2f))
             val name = measurer.measure(
                 "${z.streets}  ·  ${if (z.hasPower) "power on" else "dark"}",
@@ -296,7 +296,7 @@ private fun Legend() {
         LegendItem(BB.critical, "Life-critical")
         LegendItem(BB.text, "Need")
         LegendItem(BB.lead, "Lead")
-        LegendItem(BB.amber, "Power on")
+        LegendItem(BB.blue, "Power on")
     }
 }
 
@@ -331,8 +331,8 @@ private fun TimeCard(state: UiState, vm: MainViewModel) {
             },
             valueRange = 0f..total,
             colors = SliderDefaults.colors(
-                thumbColor = BB.amber,
-                activeTrackColor = BB.amber,
+                thumbColor = BB.blue,
+                activeTrackColor = BB.blue,
                 inactiveTrackColor = BB.surfaceHigh,
             ),
         )
