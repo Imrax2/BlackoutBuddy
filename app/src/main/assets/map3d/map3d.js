@@ -2,6 +2,7 @@
 // Kotlin pushes state with window.bb.setState(json); taps go back through
 // Android.onSelect(householdId) and Android.onZone(zoneId).
 // World axes: x = east, z = south, y = up, in metres (placement.json from place_on_osm.py).
+import { bindMapTaps, removeMissingHouses } from "./interactions.js";
 import * as THREE from "three";
 import { OrbitControls } from "./lib/OrbitControls.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
@@ -121,16 +122,7 @@ function buildScene() {
   window.addEventListener("resize", resize);
   resize();
 
-  // Tap (not drag): a household building selects it, else the nearest named street selects its zone.
-  let down = null;
-  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-  renderer.domElement.addEventListener("pointerup", (e) => {
-    if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    const quick = performance.now() - down.t < 400;
-    down = null;
-    if (moved < 10 && quick) tap(e.clientX, e.clientY);
-  });
+  bindMapTaps(renderer.domElement, tap);
 
   const clock = new THREE.Clock();
   const tick = () => {
@@ -215,6 +207,7 @@ function paintHouseholds() {
     b.units.push(h);
     byKey.set(key, b);
   }
+  removeMissingHouses(byKey, houseMeshes, fades, scene);
   // Clear old markers.
   for (const m of markers) { markerGroup.remove(m.mesh, m.ring); m.mesh.geometry.dispose(); m.mesh.material.dispose(); m.ring.geometry.dispose(); m.ring.material.dispose(); }
   markers.length = 0;
