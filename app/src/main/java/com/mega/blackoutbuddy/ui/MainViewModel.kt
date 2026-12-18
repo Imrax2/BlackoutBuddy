@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.mega.blackoutbuddy.AppGraph
 import com.mega.blackoutbuddy.ai.AiCoordinator
 import com.mega.blackoutbuddy.ai.AiView
+import com.mega.blackoutbuddy.ai.IntakeReview
+import com.mega.blackoutbuddy.ai.NeedIntake
 import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
 import com.mega.blackoutbuddy.data.Match
@@ -164,6 +166,13 @@ class MainViewModel : ViewModel() {
     }
 
     fun undoConfirm(needId: String) = repo.setEvaConfirmed(needId, false)
+
+    val intakeConfigured get() = AppGraph.ai.hasKey
+
+    suspend fun understand(text: String): IntakeReview? {
+        if (!network.online.value || !intakeConfigured || text.isBlank()) return null
+        return NeedIntake.request(text, AppGraph.ai::complete)
+    }
 
     /** Resident posts a need: it's active now and matching runs immediately. Returns the new need id. */
     fun postNeed(householdId: String, type: String, details: String, lifeCritical: Boolean): String {

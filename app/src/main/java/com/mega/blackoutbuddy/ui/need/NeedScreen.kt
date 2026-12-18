@@ -1,5 +1,4 @@
 package com.mega.blackoutbuddy.ui.need
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -13,8 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +31,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.mega.blackoutbuddy.ai.IntakeReview
+import com.mega.blackoutbuddy.ui.components.EvidenceChip
+import com.mega.blackoutbuddy.ui.components.SecondaryButton
+import com.mega.blackoutbuddy.ui.components.WarningRow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +57,6 @@ import com.mega.blackoutbuddy.ui.CardUi
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.PrimaryButton
-import com.mega.blackoutbuddy.ui.components.SelectChip
 import com.mega.blackoutbuddy.ui.components.SurfaceCard
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.components.pressScale
@@ -95,14 +96,42 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
     var critical by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var posted by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf<IntakeReview?>(null) }
+    var pending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val online = state.online && vm.intakeConfigured
+    val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val me = state.ds.householdById[who]
+
+    fun editText(text: String) {
+        pending = false
+        failed = false
+        if (review != null) {
+            type = null
+            critical = null
+            review = null
+        }
+        posted = null
+        details = text
+    }
+
+    // Changing the message, household, connectivity or manual choices cancels stale requests.
+    LaunchedEffect(pending, details, who, online) {
+        if (!pending) return@LaunchedEffect
+        val result = if (online) vm.understand(details) else null
+        pending = false
+        failed = result == null
+        review = result
+        type = result?.needType
+        critical = result?.treatAsCritical
+    }
 
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
+            .verticalScroll(scroll)
             .navigationBarsPadding()
             .imePadding()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -124,7 +153,7 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
                     households.forEach { h ->
                         DropdownMenuItem(
                             text = { Text("${h.name} · ${h.address}") },
-                            onClick = { who = h.householdId; menu = false },
+                            onClick = { pending = false; posted = null; who = h.householdId; menu = false },
                         )
                     }
                 }
@@ -133,41 +162,27 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
         }
 
         Spacer(Modifier.height(12.dp))
+        val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
+        LaunchedEffect(card?.need?.needId) {
+            if (card != null && details.isEmpty()) scroll.scrollTo(0)
+        }
+        AnimatedContent(
+            targetState = card,
+            transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
+            contentKey = { it?.need?.needId },
+            label = "result",
+        ) { c -> if (c != null) ResultCard(c) { onOpenMatch(c.need.needId) } }
+        if (card != null) Spacer(Modifier.height(20.dp))
         Text("What do you need?", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(14.dp))
-        ResourceTypes.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                pair.forEach { t -> NeedTile(t, tileLabel(t), t == type, Modifier.weight(1f)) { type = t } }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Text("Is someone's health at risk?", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChoicePill("Yes", critical == true, danger = true, modifier = Modifier.weight(1f)) { critical = true }
-            ChoicePill("No", critical == false, danger = false, modifier = Modifier.weight(1f)) { critical = false }
-        }
-        if (critical == true) {
-            Text(
-                "Eva treats this as life-critical and calls you herself.",
-                style = MaterialTheme.typography.bodySmall,
-                color = BB.criticalText,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Text("Anything Eva should know", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = details,
-            onValueChange = { details = it },
-            placeholder = { Text("e.g. Insulin pens, 3 boxes", color = BB.textDim) },
+            onValueChange = ::editText,
+            placeholder = { Text("Tell us what you need, in your own words", color = BB.textDim) },
             textStyle = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
+            minLines = 4,
+            maxLines = 8,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = BB.amber,
@@ -178,11 +193,55 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             ),
         )
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            SpeechInput(
+                onText = { editText(listOf(details.trimEnd(), it).filter(String::isNotBlank).joinToString(" ")) },
+                onMessage = vm::showToast,
+            )
+        }
+        if (!online || failed) WarningRow("AI offline, pick the type yourself")
+        if (online) {
+            SecondaryButton(
+                if (pending) "Reading…" else "Understand",
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                enabled = !pending && details.isNotBlank(),
+            ) {
+                focus.clearFocus()
+                pending = true
+            }
+        }
+        review?.let { IntakeCard(it, type, critical) }
+        Spacer(Modifier.height(12.dp))
+        ResourceTypes.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                pair.forEach { t -> NeedTile(t, tileLabel(t), t == type, Modifier.weight(1f)) { pending = false; type = t } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("Is someone's health at risk?", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ChoicePill("Yes", critical == true, danger = true, modifier = Modifier.weight(1f)) { pending = false; critical = true }
+            ChoicePill("No", critical == false, danger = false, modifier = Modifier.weight(1f)) { pending = false; critical = false }
+        }
+        if (critical == true) {
+            Text(
+                "Eva treats this as life-critical and calls you herself.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BB.criticalText,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
         Spacer(Modifier.height(22.dp))
-        val canSubmit = type != null && details.isNotBlank() && critical != null
-        PrimaryButton("Send to Eva", enabled = canSubmit, height = 60.dp) {
+        val canSubmit = !pending && type != null && details.isNotBlank() && critical != null
+        PrimaryButton("Submit", enabled = canSubmit, height = 60.dp) {
             focus.clearFocus()
             posted = vm.postNeed(who, type!!, details, critical == true)
+            review = null
+            failed = false
             details = ""
             critical = null
             type = null
@@ -195,15 +254,35 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
 
-        Spacer(Modifier.height(20.dp))
-        val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
-        AnimatedContent(
-            targetState = card,
-            transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
-            contentKey = { it?.need?.needId },
-            label = "result",
-        ) { c -> if (c != null) ResultCard(c) { onOpenMatch(c.need.needId) } }
+@Composable
+private fun IntakeCard(review: IntakeReview, type: String?, critical: Boolean?) {
+    SurfaceCard {
+        Text("Check your request", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(10.dp))
+        Text("Need · ${type?.let(::tileLabel) ?: "Unclear"}", style = MaterialTheme.typography.bodyLarge)
+        if (type == review.needType) review.typeQuote?.let { EvidenceChip("from: '$it'") }
+        else Text("Chosen by you", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Spacer(Modifier.height(10.dp))
+        val safety = when {
+            critical == false -> "No"
+            review.lifeCritical == null -> "Unclear · treated as yes until Eva checks"
+            else -> "Yes"
+        }
+        Text("Life-critical · $safety", style = MaterialTheme.typography.bodyLarge)
+        if (critical == review.lifeCritical) review.riskQuote?.let { EvidenceChip("from: '$it'") }
+        else if (critical != review.treatAsCritical) Text("Chosen by you", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Spacer(Modifier.height(10.dp))
+        Text("Details", style = MaterialTheme.typography.bodyLarge)
+        EvidenceChip("from: '${review.details}'")
+        review.question?.let {
+            Text(
+                it, style = MaterialTheme.typography.bodyLarge, color = BB.amber,
+                modifier = Modifier.padding(top = 12.dp).background(BB.amberTint, RoundedCornerShape(16.dp)).padding(14.dp),
+            )
+        }
     }
 }
 

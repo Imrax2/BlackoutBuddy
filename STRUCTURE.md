@@ -16,7 +16,8 @@ All code lives in `app/src/main/java/com/mega/blackoutbuddy/`. Paths below start
 | SMS draft wording | `domain/SmsDraft.kt` | |
 | AI prompt or output schema | `ai/AiPrompt.kt` (`SYSTEM`, `SCHEMA`, `payload`) | `ai/AiPrompt.kt` `validate()` |
 | What the AI answer must pass | `ai/AiPrompt.kt` `validate()` | `AiPromptTest.kt` |
-| AI model, key, timeout | `ai/AnthropicClient.kt`; key and model in `local.properties` (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`) | |
+| AI model, key, timeout | `ai/AnthropicClient.kt`; key and model in `local.properties` (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`) | Debug only, falls back to `.env.local` (`ANTHROPIC_API_KEY` or `ANTHROPIC-API-KEY`). Keep keyed APKs private. |
+| AI need intake | `ai/NeedIntake.kt` (prompt, schema, quotes, logging) | `ui/need/NeedScreen.kt`, `ui/need/SpeechInput.kt`, `ai/NeedIntakeTest.kt` |
 | Badge labels and colours | `ui/components/TrustBadge.kt` | |
 | Colours, spacing, corner radius, springs | `ui/theme/Tokens.kt` | |
 | Fonts and sizes | `ui/theme/Theme.kt` | |
