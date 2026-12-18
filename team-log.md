@@ -54,7 +54,7 @@
 |  AI-04  | 10:05 | Imran | Claude (Opus 5.5) | Created Design and colour palette, started working on mobile app | Generated Design.md and Build_prompt.md | Imran to implement the design and build prompt |
 |  AI-05 | 09:58–11:07 | Imran | Claude (Claude Code, native) | Develop core app functionality, design system, rule-based matching, AI explanations, map integration, testing and documentation | App screens, matching engine, AI layer, shared UI components, unit tests, build fixes and design proposals | Code-level validation, unit tests for matching rules, human confirmation of critical matches and team review of design changes |
 |  AI-06  | 11:17 | Isak | ChatGPT | Generate a new logo for the project | New project logo | Human verification and edits not specified |
-|  AI-07  | | | | | | |
+|  AI-07  | 09:30–11:51 | Tarik | ChatGPT Astra 6.3 | Develop and refine the BlackoutBuddy startup pitch, visual identity, mascot animations and presentation flow | Five-slide animated PowerPoint, 60 FPS video preview, speaker notes and presentation timing | Reviewed visual consistency, animation timing and slide layouts; refined content for a four-minute pitch |
 |  AI-08  | | | | | | |
 |  AI-09  | | | | | | |
 |  AI-10  | | | | | | |
