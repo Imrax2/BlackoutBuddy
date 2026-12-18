@@ -2,6 +2,9 @@ package com.mega.blackoutbuddy.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -38,46 +41,54 @@ import com.mega.blackoutbuddy.ui.theme.Motion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Plain slide-to-confirm. Release past 85% to confirm; otherwise it springs back. */
+/**
+ * Slide to confirm: 64dp pill (#1A1A1A, 1dp #333), amber 52dp knob with an arrow.
+ * Release past 85% to confirm; otherwise it springs back. Screen readers get a plain button.
+ */
 @Composable
 fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val x = remember { Animatable(0f) }
-    val thumb = 48.dp
+    val thumb = 52.dp
+    val inset = 6.dp
     val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(64.dp)
             .clip(CircleShape)
-            .background(BB.surface)
+            .background(BB.surfaceHigh)
+            .border(1.dp, BB.line, CircleShape)
             .semantics {
                 role = Role.Button
                 onClick(label) { onConfirm(); true }
             },
     ) {
-        val max = with(density) { (maxWidth - thumb - 8.dp).toPx() }.coerceAtLeast(1f)
+        val max = with(density) { (maxWidth - thumb - inset * 2).toPx() }.coerceAtLeast(1f)
         val progress = (x.value / max).coerceIn(0f, 1f)
 
+        // Amber trail behind the knob.
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(56.dp)
+                .fillMaxHeight()
+                .width(with(density) { x.value.toDp() } + thumb + inset * 2)
                 .graphicsLayer { alpha = progress }
-                .background(BB.amber.copy(alpha = 0.18f)),
+                .background(BB.amberTint),
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
             color = BB.text.copy(alpha = 1f - progress * 0.8f),
-            modifier = Modifier.align(Alignment.Center),
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.Center).padding(start = thumb + inset * 2, end = 16.dp),
         )
         Box(
             Modifier
-                .padding(4.dp)
+                .padding(inset)
                 .offset { IntOffset(x.value.roundToInt(), 0) }
                 .size(thumb)
+                .glowCircle(BB.amberGlow, 10.dp)
                 .clip(CircleShape)
                 .background(BB.amber)
                 .draggable(

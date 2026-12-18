@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.MatchCard
+import com.mega.blackoutbuddy.ui.components.TextSizeButton
 import com.mega.blackoutbuddy.ui.detail.MatchDetail
 import com.mega.blackoutbuddy.ui.theme.BB
 import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
@@ -68,10 +69,11 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
             onOpen = vm::select,
             onPostNeed = onPostNeed,
             onClockTap = { debugOpen = true },
+            topBarEnd = { TextSizeButton() },
             modifier = Modifier
                 .blur(blur)
                 .graphicsLayer { alpha = fade },
-            renderCard = { _, card, mod ->
+            renderCard = { _, card, form, mod ->
                 var h by remember { mutableIntStateOf(0) }
                 Box(mod.heightIn(min = with(density) { h.toDp() })) {
                     AnimatedVisibility(
@@ -82,6 +84,8 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
                         MatchCard(
                             card = card,
                             onClick = { vm.select(card.need.needId) },
+                            compact = form == CardForm.COMPACT,
+                            action = if (form == CardForm.URGENT) "Review and confirm" else null,
                             modifier = Modifier
                                 .onSizeChanged { h = it.height }
                                 .then(
@@ -113,14 +117,7 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
         ) { id ->
             val card = id?.let { s -> state.cards.firstOrNull { it.need.needId == s } }
             if (card != null) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     MatchDetail(
                         card = card,
                         state = state,

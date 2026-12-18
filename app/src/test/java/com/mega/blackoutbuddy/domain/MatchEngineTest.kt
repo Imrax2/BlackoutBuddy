@@ -13,7 +13,7 @@ import java.time.LocalDateTime
 
 class MatchEngineTest {
 
-    private val now = LocalDateTime.of(2026, 12, 18, 9, 30)
+    private val now = LocalDateTime.of(2026, 12, 18, 11, 30)
     private val ds = TestData.load()
     private val board = MatchEngine.run(ds, now)
     private fun m(id: String): Match = board.matches.first { it.needId == id }
@@ -65,16 +65,34 @@ class MatchEngineTest {
 
     @Test
     fun duplicates_not_counted_twice() {
-        // Active: N-01..N-07 and N-12 = 8, minus duplicate N-05 = 7.
-        assertEquals(7, board.counts.active)
+        // Storm: zone B is off too, so N-08, N-09, N-11 are active.
+        // Active: N-01..N-09, N-11, N-12 = 11, minus duplicate N-05 = 10.
+        assertEquals(10, board.counts.active)
     }
 
     @Test
-    fun n06_ana_full_freezer_may_not_fit() {
+    fun n06_ana_no_match_because_r06_zone_b_is_off() {
         val x = m("N-06")
-        assertEquals("R-06", x.resourceId)
-        assertEquals(Trust.UNCLEAR, x.trust)
-        assertTrue(x.warnings.contains("may not fit"))
+        assertNull(x.resourceId)
+        assertEquals(Trust.NO_MATCH, x.trust)
+        assertEquals(Works.NO, MatchEngine.works(ds.resourceById["R-06"]!!, ds, now).works)
+    }
+
+    @Test
+    fun storm_n08_julia_warm_room_at_community_centre() {
+        assertEquals("R-04", m("N-08").resourceId)
+    }
+
+    @Test
+    fun storm_n09_samuel_insulin_needs_eva() {
+        val x = m("N-09")
+        assertEquals("R-01", x.resourceId)
+        assertEquals(Trust.EVA_MUST_CONFIRM, x.trust)
+    }
+
+    @Test
+    fun storm_n11_omar_phones_at_community_centre() {
+        assertEquals("R-02", m("N-11").resourceId)
     }
 
     @Test
@@ -92,14 +110,14 @@ class MatchEngineTest {
     }
 
     @Test
-    fun n08_to_n11_waiting() {
-        assertEquals(listOf("N-08", "N-09", "N-10", "N-11"), board.waiting.map { it.needId })
+    fun only_n10_still_waiting() {
+        assertEquals(listOf("N-10"), board.waiting.map { it.needId })
     }
 
     @Test
     fun life_critical_sorted_first() {
-        val firstTwo = board.matches.take(2).map { it.needId }.toSet()
-        assertEquals(setOf("N-01", "N-02"), firstTwo)
+        val firstThree = board.matches.take(3).map { it.needId }.toSet()
+        assertEquals(setOf("N-01", "N-02", "N-09"), firstThree)
     }
 
     @Test

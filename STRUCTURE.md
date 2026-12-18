@@ -45,7 +45,8 @@ All code lives in `app/src/main/java/com/mega/blackoutbuddy/`. Paths below start
 **`ui/`**
 - `App.kt`: navigation and nav pill. `MainViewModel.kt`: all screen state.
 - `board/`: Board screen (`BoardScreen.kt` list, `BoardHost.kt` card-to-detail animation, `DebugSheet.kt` clock + AI log).
-- `map/`: Map screen (`MapScreen.kt`, `Glyphs.kt` type icons).
+- `map/`: Map screen. `MapScreen.kt` picks 3D or the 2D fallback. `Map3DScreen.kt` = full-screen 3D map, legend, recenter, ZoneSheet. `Map3DView.kt` = the WebView bridge (`window.bb.setState`, `Android.onSelect/onZone/onFail`) and `map3dState()`. `Glyphs.kt` type icons.
+- `app/src/main/assets/map3d/`: the 3D map page. `map3d.js` (plain JS port of the web branch's Map3D.tsx, dark restyle), `placement.json` (illustrative building positions), `lib/` local three.js r171 + OrbitControls + BufferGeometryUtils (no CDN).
 - `detail/MatchDetail.kt`: match detail sheet.
 - `need/NeedScreen.kt`: Post a need.
 - `components/`: shared parts (`Parts.kt`, `MatchCard.kt`, `TrustBadge.kt`, `Chrome.kt`, `SlideToConfirm.kt`, `Motion.kt`).

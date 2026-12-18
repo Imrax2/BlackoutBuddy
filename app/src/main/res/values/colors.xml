@@ -1,4 +1,4 @@
 <resources>
-    <color name="bg">#FF08090A</color>
-    <color name="amber">#FFFF9F0A</color>
+    <color name="bg">#FF000000</color>
+    <color name="amber">#FFFF9230</color>
 </resources>
