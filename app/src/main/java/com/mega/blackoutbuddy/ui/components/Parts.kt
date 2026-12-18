@@ -298,3 +298,26 @@ fun RoundButton(
         contentAlignment = Alignment.Center,
     ) { content() }
 }
+
+/** "Aa" toggle: bumps the app's own text size to 1.15x and back. Saved between launches. */
+@Composable
+fun TextSizeButton(modifier: Modifier = Modifier) {
+    val scale = com.mega.blackoutbuddy.ui.theme.LocalTextScale.current
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(if (scale.isLarge) BB.amberTint else BB.surfaceButton, Motion.default(), label = "aaBg")
+    Text(
+        "Aa",
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+        color = if (scale.isLarge) BB.amber else BB.text,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .pressScale(interaction)
+            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.dp, if (scale.isLarge) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
+            .clickable(interaction, indication = null, role = Role.Switch, onClickLabel = if (scale.isLarge) "Normal text size" else "Larger text") { scale.toggle() }
+            .semantics { contentDescription = if (scale.isLarge) "Larger text, on" else "Larger text, off" }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    )
+}

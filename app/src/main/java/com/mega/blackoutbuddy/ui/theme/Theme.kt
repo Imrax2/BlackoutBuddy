@@ -121,6 +121,8 @@ fun BlackoutTheme(content: @Composable () -> Unit) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     CompositionLocalProvider(LocalReducedMotion provides reduced) {
-        MaterialTheme(colorScheme = Colors, typography = Type, shapes = AppShapes, content = content)
+        ProvideTextScale {
+            MaterialTheme(colorScheme = Colors, typography = Type, shapes = AppShapes, content = content)
+        }
     }
 }

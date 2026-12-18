@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.MatchCard
+import com.mega.blackoutbuddy.ui.components.TextSizeButton
 import com.mega.blackoutbuddy.ui.detail.MatchDetail
 import com.mega.blackoutbuddy.ui.theme.BB
 import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
@@ -68,6 +69,7 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
             onOpen = vm::select,
             onPostNeed = onPostNeed,
             onClockTap = { debugOpen = true },
+            topBarEnd = { TextSizeButton() },
             modifier = Modifier
                 .blur(blur)
                 .graphicsLayer { alpha = fade },
