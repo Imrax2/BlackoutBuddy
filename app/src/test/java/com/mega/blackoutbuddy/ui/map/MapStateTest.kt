@@ -48,4 +48,24 @@ class MapStateTest {
         assertEquals("critical", statuses()["H-103"])
         assertEquals("critical", statuses(LocalDateTime.of(2026, 12, 23, 9, 0))["H-105"])
     }
+
+    @Test fun countsIncludeWaitingAndUnusedOffersAndRespectPlaceOrder() {
+        val ds = repo.dataset.value
+        val centre = ds.sheetItems("C", ds.householdById["H-111"])
+        assertEquals(true, centre.hasFirst)
+        assertEquals(3, centre.offers.size)
+        assertEquals(0, centre.needs.size)
+        assertEquals("N-10", ds.sheetItems("C", ds.householdById["H-113"]).needs.single().needId)
+        assertEquals(8, ds.sheetItems("A", null).needs.size)
+        val omar = ds.sheetItems("B", ds.householdById["H-108"])
+        assertEquals("N-11", omar.needs.single().needId)
+        assertEquals("R-05", omar.offers.single().resourceId)
+    }
+
+    @Test fun privateMedicalDetailsOnlyForOwnHouseholdOrCoordinator() {
+        val need = repo.dataset.value.needById.getValue("N-02")
+        assertEquals(true, need.privateFor("H-115"))
+        assertEquals(false, need.privateFor(need.householdId))
+        assertEquals(false, need.privateFor(null))
+    }
 }

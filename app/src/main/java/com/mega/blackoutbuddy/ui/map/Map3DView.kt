@@ -36,6 +36,7 @@ import org.json.JSONObject
 fun Map3DView(
     stateJson: String,
     recenterTick: Int,
+    coverPercent: Int,
     onSelect: (String) -> Unit,
     onZone: (String) -> Unit,
     onFail: (String) -> Unit,
@@ -90,6 +91,9 @@ fun Map3DView(
 
     LaunchedEffect(ready, stateJson) {
         if (ready) view?.evaluateJavascript("window.bb.setState(${JSONObject.quote(stateJson)})", null)
+    }
+    LaunchedEffect(ready, coverPercent) {
+        if (ready) view?.evaluateJavascript("window.bb.cover($coverPercent)", null)
     }
     LaunchedEffect(recenterTick) {
         if (ready && recenterTick > 0) view?.evaluateJavascript("window.bb.recenter()", null)

@@ -71,6 +71,7 @@ import com.mega.blackoutbuddy.ui.components.OfflinePill
 import com.mega.blackoutbuddy.ui.components.NoticeBanner
 import com.mega.blackoutbuddy.ui.components.StormNotice
 import com.mega.blackoutbuddy.ui.components.StreetBars
+import com.mega.blackoutbuddy.ui.components.linkedNames
 import com.mega.blackoutbuddy.ui.components.firstName
 import com.mega.blackoutbuddy.ui.components.pressScale
 import com.mega.blackoutbuddy.ui.components.staggerIn
@@ -335,7 +336,7 @@ private fun Waiting(state: UiState, modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${firstName(h, need.householdId)} · ${typeLabel(need.needType)}",
+                                linkedNames("${firstName(h, need.householdId)} · ${typeLabel(need.needType)}", h),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(

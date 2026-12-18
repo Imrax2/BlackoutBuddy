@@ -131,7 +131,7 @@ fun MatchCard(
         }
         Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
         Text(
-            needTitle(card),
+            linkedNames(needTitle(card), card.household),
             style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -139,7 +139,7 @@ fun MatchCard(
         if (compact) {
             Spacer(Modifier.height(2.dp))
             Text(
-                offerName(card).replaceFirstChar { it.uppercase() },
+                linkedNames(offerName(card).replaceFirstChar { it.uppercase() }, card.owner),
                 style = MaterialTheme.typography.bodySmall,
                 color = BB.textDim,
                 maxLines = 1,
@@ -148,7 +148,7 @@ fun MatchCard(
             return@Column
         }
         Spacer(Modifier.height(4.dp))
-        Text(fromTo(card), style = MaterialTheme.typography.bodySmall, color = if (card.lost) BB.text else BB.textDim)
+        Text(linkedNames(fromTo(card), card.household, card.owner), style = MaterialTheme.typography.bodySmall, color = if (card.lost) BB.text else BB.textDim)
         Spacer(Modifier.height(12.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),

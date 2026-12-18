@@ -36,7 +36,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.mega.blackoutbuddy.ai.IntakeReview
+import com.mega.blackoutbuddy.ui.components.HouseLinks
+import com.mega.blackoutbuddy.ui.components.linkedNames
 import com.mega.blackoutbuddy.ui.components.EvidenceChip
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mega.blackoutbuddy.ui.detail.MatchDetail
 import com.mega.blackoutbuddy.ui.components.SecondaryButton
 import com.mega.blackoutbuddy.ui.components.WarningRow
 import androidx.compose.runtime.getValue
@@ -88,7 +93,8 @@ private fun tileLabel(type: String): String = when (type) {
 }
 
 @Composable
-fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit) {
+fun NeedScreen(state: UiState, vm: MainViewModel) {
+    var reading by rememberSaveable { mutableStateOf<String?>(null) }
     val households = state.ds.households.filter { it.kind != "place" }
     var who by rememberSaveable { mutableStateOf("H-115") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,12 +172,20 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
         LaunchedEffect(card?.need?.needId) {
             if (card != null && details.isEmpty()) scroll.scrollTo(0)
         }
-        AnimatedContent(
-            targetState = card,
-            transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
-            contentKey = { it?.need?.needId },
-            label = "result",
-        ) { c -> if (c != null) ResultCard(c) { onOpenMatch(c.need.needId) } }
+        HouseLinks(state, who, onOpenMatch = { reading = it }) {
+            AnimatedContent(
+                targetState = card,
+                transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
+                contentKey = { it?.need?.needId },
+                label = "result",
+            ) { c -> if (c != null) ResultCard(c) { reading = c.need.needId } }
+            state.cards.firstOrNull { it.need.needId == reading }?.let { selected ->
+                Dialog(onDismissRequest = { reading = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    MatchDetail(selected, state, state.ai[selected.need.needId], onClose = { reading = null },
+                        onConfirm = {}, onUndo = {}, resident = true)
+                }
+            }
+        }
         if (card != null) Spacer(Modifier.height(20.dp))
         Text("What do you need?", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(14.dp))
@@ -359,7 +373,7 @@ private fun headline(c: CardUi): String {
 @Composable
 private fun ResultCard(c: CardUi, onOpen: () -> Unit) {
     SurfaceCard(onClick = onOpen) {
-        Text(headline(c), style = MaterialTheme.typography.titleMedium)
+        Text(linkedNames(headline(c), c.owner), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         val sub = when {
             c.match.trust == Trust.CONFIRMED -> c.match.reason

@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,12 +94,16 @@ private val PoweredFill = Color(0xFF0F1C31)
 @Composable
 fun MapScreen(state: UiState, vm: MainViewModel, onShowNeeds: () -> Unit, onOpenMatch: (String) -> Unit) {
     var failed by rememberSaveable { mutableStateOf(false) }
-    if (failed) MapScreen2D(state, vm) else Map3DScreen(state, vm, onShowNeeds, onOpenMatch) { failed = true }
+    if (failed) MapScreen2D(state, vm, onOpenMatch) else Map3DScreen(state, vm, onShowNeeds, onOpenMatch) { failed = true }
 }
 
 /** The previous 2D map, kept as the fallback. */
 @Composable
-fun MapScreen2D(state: UiState, vm: MainViewModel) {
+fun MapScreen2D(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    state.ds.householdById[selected]?.let { house ->
+        HouseSheet(state, house, onDismiss = { selected = null }) { id -> selected = null; onOpenMatch(id) }
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -108,9 +113,9 @@ fun MapScreen2D(state: UiState, vm: MainViewModel) {
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
     ) {
         Text("Map", style = MaterialTheme.typography.headlineMedium)
-        Text("Tap a street to switch its power: a what-if for the whole board.", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Text("Tap a pin to see a household. Tap the street to switch its power.", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
         Spacer(Modifier.height(16.dp))
-        StreetMap(state, onToggle = vm::toggleZone)
+        StreetMap(state, onToggle = vm::toggleZone) { selected = it }
         Spacer(Modifier.height(12.dp))
         Legend()
         Spacer(Modifier.height(16.dp))
@@ -125,12 +130,15 @@ fun MapScreen2D(state: UiState, vm: MainViewModel) {
 
 
 @Composable
-private fun StreetMap(state: UiState, onToggle: (String) -> Unit) {
+private fun StreetMap(state: UiState, onToggle: (String) -> Unit, onHouse: (String) -> Unit) {
     val reduced = LocalReducedMotion.current
     val zones = state.ds.zones
     val measurer = rememberTextMeasurer()
     val zonesState = rememberUpdatedState(zones)
     val toggle = rememberUpdatedState(onToggle)
+    val selectHouse = rememberUpdatedState(onHouse)
+    // Share the exact coordinates drawn on the canvas, including offsets for overlapping pins.
+    val pins = remember(state.ds) { mutableMapOf<String, Offset>() }
 
     // One animated power fraction per zone (stable count: 4).
     val power: Map<String, State<Float>> = zones.associate { z ->
@@ -155,8 +163,15 @@ private fun StreetMap(state: UiState, onToggle: (String) -> Unit) {
             .fillMaxWidth()
             .height(height)
             .semantics { contentDescription = "Street map. " + zones.joinToString(". ") { "${it.streets} ${if (it.hasPower) "has power" else "is dark"}" } }
-            .pointerInput(Unit) {
+            .pointerInput(pins) {
                 detectTapGestures { tap ->
+                    val hit = pins.minByOrNull { (_, pos) -> (pos - tap).getDistanceSquared() }
+                        ?.takeIf { (_, pos) -> (pos - tap).getDistance() <= 24.dp.toPx() }?.key
+                    val id = state.ds.needById[hit]?.householdId ?: state.ds.resourceById[hit]?.householdId
+                    if (id != null) {
+                        selectHouse.value(id)
+                        return@detectTapGestures
+                    }
                     val bandH = BAND_H.toPx()
                     val gap = BAND_GAP.toPx()
                     zonesState.value.forEachIndexed { i, z ->
@@ -178,7 +193,7 @@ private fun StreetMap(state: UiState, onToggle: (String) -> Unit) {
         }
 
         // Pin positions (needs on the upper lane, resources on the lower lane).
-        val pinPos = mutableMapOf<String, Offset>()
+        val pinPos = pins.apply { clear() }
         val used = mutableMapOf<String, Int>()
         fun place(id: String, zone: String, address: String, upper: Boolean) {
             val i = zones.indexOfFirst { it.zone == zone }.takeIf { it >= 0 } ?: return

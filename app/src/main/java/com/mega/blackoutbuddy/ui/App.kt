@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mega.blackoutbuddy.ui.board.BoardScreen
+import com.mega.blackoutbuddy.ui.components.HouseLinks
 import com.mega.blackoutbuddy.ui.components.PillNav
 import com.mega.blackoutbuddy.ui.components.ToastHost
 import com.mega.blackoutbuddy.ui.theme.BB
@@ -55,7 +56,9 @@ fun BlackoutBuddyApp(vm: MainViewModel = viewModel()) {
             exitTransition = { fadeOut(Motion.default()) },
         ) {
             composable(Routes.BOARD) {
-                BoardScreen(state = state, vm = vm, selectedNeedId = selected, onPostNeed = { go(Routes.NEED) })
+                HouseLinks(state, onOpenMatch = vm::select) {
+                    BoardScreen(state = state, vm = vm, selectedNeedId = selected, onPostNeed = { go(Routes.NEED) })
+                }
             }
             composable(Routes.MAP) {
                 com.mega.blackoutbuddy.ui.map.MapScreen(
@@ -66,10 +69,7 @@ fun BlackoutBuddyApp(vm: MainViewModel = viewModel()) {
                 )
             }
             composable(Routes.NEED) {
-                com.mega.blackoutbuddy.ui.need.NeedScreen(state = state, vm = vm, onOpenMatch = { id ->
-                    vm.select(id)
-                    go(Routes.BOARD)
-                })
+                com.mega.blackoutbuddy.ui.need.NeedScreen(state, vm)
             }
         }
 

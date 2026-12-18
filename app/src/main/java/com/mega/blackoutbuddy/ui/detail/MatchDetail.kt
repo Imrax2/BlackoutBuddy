@@ -72,6 +72,7 @@ import com.mega.blackoutbuddy.ui.components.firstName
 import com.mega.blackoutbuddy.ui.components.backText
 import com.mega.blackoutbuddy.ui.components.stormWarnings
 import com.mega.blackoutbuddy.ui.components.waterLine
+import com.mega.blackoutbuddy.ui.components.linkedNames
 import com.mega.blackoutbuddy.ui.components.needTitle
 import com.mega.blackoutbuddy.ui.components.powerWord
 import com.mega.blackoutbuddy.ui.components.typeLabel
@@ -94,6 +95,7 @@ fun MatchDetail(
     onConfirm: () -> Unit,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
+    resident: Boolean = false,
 ) {
     val m = card.match
     val need = card.need
@@ -131,14 +133,14 @@ fun MatchDetail(
             }
 
             Spacer(Modifier.height(18.dp))
-            Text(needTitle(card), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            Text(linkedNames(needTitle(card), h), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(10.dp))
             TrustBadge(m.trust, card.lifeCritical, card.evaConfirmed)
             Spacer(Modifier.height(18.dp))
 
             // Needs
             InfoBlock(label = "Needs") {
-                Text(h?.name ?: need.householdId, style = MaterialTheme.typography.titleMedium)
+                Text(linkedNames(h?.name ?: need.householdId, h), style = MaterialTheme.typography.titleMedium)
                 Text(
                     "${h?.address?.ifBlank { null } ?: "address unknown"} · ${powerWord(card.needZone)}" +
                         if (card.needZone?.hasPower == false) "\nPower back ${backText(card.needZone)}" else "",
@@ -149,7 +151,7 @@ fun MatchDetail(
                 Text(typeLabel(need.needType), style = MaterialTheme.typography.labelMedium, color = BB.textDim)
                 Text(need.details.ifBlank { "No details given" }, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(4.dp))
-                Text("Phone ${h?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta)
+                if (!resident) Text("Phone ${h?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta)
             }
 
             Connector(card)
@@ -161,7 +163,7 @@ fun MatchDetail(
                     lit = m.trust != Trust.LEAD,
                 ) {
                     Text(
-                        "${o?.name ?: r.householdId} · ${r.resourceType}",
+                        linkedNames("${o?.name ?: r.householdId} · ${r.resourceType}", o),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -188,7 +190,7 @@ fun MatchDetail(
                         else "no, a lead, not a promise",
                     )
                     if (r.notes.isNotBlank()) FieldRow("Notes", r.notes)
-                    Text("Phone ${o?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta, modifier = Modifier.padding(top = 4.dp))
+                    if (!resident) Text("Phone ${o?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta, modifier = Modifier.padding(top = 4.dp))
                 }
             } else {
                 InfoBlock(label = if (m.duplicateOf != null) "Possible duplicate" else "No offer yet") {
@@ -221,7 +223,7 @@ fun MatchDetail(
 
             // Evidence
             val cited = (m.citedFields + (aiOk?.citedFields ?: emptyList())).distinct()
-            if (cited.isNotEmpty()) {
+            if (!resident && cited.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     cited.forEach { EvidenceChip(it) }
@@ -259,7 +261,7 @@ fun MatchDetail(
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Eva confirmed this by phone.", style = MaterialTheme.typography.bodySmall, color = BB.confirmedText, modifier = Modifier.weight(1f))
-                    TextAction("Undo", onClick = onUndo)
+                    if (!resident) TextAction("Undo", onClick = onUndo)
                 }
             }
 
@@ -294,7 +296,7 @@ fun MatchDetail(
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(BB.bg))
 
         // Pinned actions
-        Column(
+        if (!resident) Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
