@@ -150,6 +150,23 @@ class MainViewModel : ViewModel() {
 
     fun undoConfirm(needId: String) = repo.setEvaConfirmed(needId, false)
 
+    /** Resident posts a need: it's active now and matching runs immediately. Returns the new need id. */
+    fun postNeed(householdId: String, type: String, details: String, lifeCritical: Boolean): String {
+        val id = repo.nextNeedId()
+        repo.addNeed(
+            Need(
+                needId = id,
+                householdId = householdId,
+                needType = type,
+                lifeCritical = lifeCritical,
+                details = details.trim(),
+                activeWhen = "now",
+                reportedAt = Times.format(AppClock.now.value),
+            ),
+        )
+        return id
+    }
+
     fun showToast(text: String) { _toast.value = Toast(text, System.nanoTime()) }
     fun clearToast(t: Toast) { if (_toast.value == t) _toast.value = null }
 }
