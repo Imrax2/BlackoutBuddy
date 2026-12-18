@@ -57,7 +57,14 @@ fun BlackoutBuddyApp(vm: MainViewModel = viewModel()) {
             composable(Routes.BOARD) {
                 BoardScreen(state = state, vm = vm, selectedNeedId = selected, onPostNeed = { go(Routes.NEED) })
             }
-            composable(Routes.MAP) { com.mega.blackoutbuddy.ui.map.MapScreen(state = state, vm = vm) }
+            composable(Routes.MAP) {
+                com.mega.blackoutbuddy.ui.map.MapScreen(
+                    state = state,
+                    vm = vm,
+                    onShowNeeds = { go(Routes.BOARD) },
+                    onOpenMatch = { id -> vm.select(id); go(Routes.BOARD) },
+                )
+            }
             composable(Routes.NEED) {
                 com.mega.blackoutbuddy.ui.need.NeedScreen(state = state, vm = vm, onOpenMatch = { id ->
                     vm.select(id)
