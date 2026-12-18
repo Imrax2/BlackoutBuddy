@@ -62,6 +62,8 @@ import com.mega.blackoutbuddy.ui.components.Dot
 import com.mega.blackoutbuddy.ui.components.EmptyState
 import com.mega.blackoutbuddy.ui.components.MatchCard
 import com.mega.blackoutbuddy.ui.components.OfflinePill
+import com.mega.blackoutbuddy.ui.components.NoticeBanner
+import com.mega.blackoutbuddy.ui.components.StormNotice
 import com.mega.blackoutbuddy.ui.components.StreetBars
 import com.mega.blackoutbuddy.ui.components.firstName
 import com.mega.blackoutbuddy.ui.components.pressScale
@@ -143,6 +145,9 @@ fun BoardList(
             item(key = "offline") { OfflinePill(state.dataAsOf, Modifier.animateItem()) }
         }
         item(key = "top") { TopRow(state, onClockTap, topBarEnd) }
+        if (!state.now.isBefore(StormNotice.at)) {
+            item(key = "notice") { NoticeBanner(StormNotice, Modifier.animateItem().padding(top = 4.dp, bottom = 8.dp)) }
+        }
         item(key = "hero") { Hero(plan, heroLine(plan)) }
         item(key = "streets") { StreetBars(streetRows(state), Modifier.padding(top = 16.dp, bottom = 14.dp)) }
 

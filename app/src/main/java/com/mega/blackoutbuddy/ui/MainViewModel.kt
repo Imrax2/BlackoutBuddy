@@ -107,7 +107,11 @@ class MainViewModel : ViewModel() {
                 resource = res,
                 owner = res?.let { ds.householdOf(it) },
                 evaConfirmed = m.needId in eva,
-                since = Times.since(need.reportedAt, now),
+                // A need registered "if power goes out" counts from when the street went dark.
+                since = ds.householdOf(need)?.let { ds.zoneById[it.zone] }
+                    ?.takeIf { need.activeWhen.trim().equals("if power goes out", true) && it.offSince.isNotBlank() }
+                    ?.let { Times.since(it.offSince, now) }
+                    ?: Times.since(need.reportedAt, now),
                 changed = before != null && before != (m.resourceId to m.trust),
                 lost = before?.first != null && m.resourceId == null,
                 needZone = ds.householdOf(need)?.let { ds.zoneById[it.zone] },
@@ -117,8 +121,7 @@ class MainViewModel : ViewModel() {
         val dark = ds.zones.filter { !it.hasPower }
         val lines = if (dark.isEmpty()) listOf("Every street has power") else dark.map { z ->
             val since = if (z.offSince.isBlank()) "unknown" else Times.short(z.offSince, now)
-            val back = if (z.expectedBack.isBlank()) "unknown" else Times.short(z.expectedBack, now)
-            "${z.streets} dark since $since · back $back"
+            "${z.streets} dark since $since · back ${com.mega.blackoutbuddy.ui.components.backText(z)}"
         }
         return UiState(
             ds = ds,

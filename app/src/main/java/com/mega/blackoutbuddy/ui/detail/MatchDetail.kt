@@ -68,6 +68,9 @@ import com.mega.blackoutbuddy.ui.components.TextAction
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.components.WarningRow
 import com.mega.blackoutbuddy.ui.components.firstName
+import com.mega.blackoutbuddy.ui.components.backText
+import com.mega.blackoutbuddy.ui.components.stormWarnings
+import com.mega.blackoutbuddy.ui.components.waterLine
 import com.mega.blackoutbuddy.ui.components.needTitle
 import com.mega.blackoutbuddy.ui.components.powerWord
 import com.mega.blackoutbuddy.ui.components.typeLabel
@@ -136,7 +139,8 @@ fun MatchDetail(
             InfoBlock(label = "Needs") {
                 Text(h?.name ?: need.householdId, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${h?.address?.ifBlank { null } ?: "address unknown"} · ${powerWord(card.needZone)}",
+                    "${h?.address?.ifBlank { null } ?: "address unknown"} · ${powerWord(card.needZone)}" +
+                        if (card.needZone?.hasPower == false) "\nPower back ${backText(card.needZone)}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = BB.textDim,
                 )
@@ -224,7 +228,11 @@ fun MatchDetail(
             }
 
             // Warnings
-            val warnings = (m.warnings + (aiOk?.warnings ?: emptyList())).distinct()
+            waterLine(card, state.now)?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, style = MonoStyle.of(13, color = BB.textDim))
+            }
+            val warnings = (m.warnings + (aiOk?.warnings ?: emptyList()) + stormWarnings(card, state.now)).distinct()
             if (warnings.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { warnings.forEach { WarningRow(it) } }
