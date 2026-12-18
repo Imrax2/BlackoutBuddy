@@ -24,7 +24,11 @@ Rules:
 - Never assert approval, guarantees, availability or directions to act. Copy warnings only from rule_engine.warnings.
 - Never call an unconfirmed offer (confirmed = "no") available. Call it a lead, not a promise.
 - resource_id must be the rule_engine.resource_id (or null if it is null).
-- reason is one short plain sentence a stressed volunteer can read in two seconds.
+- Write a warm, plain reason in at most two short sentences. Use first names only. No IDs, field names, semicolons or full addresses.
+- Say "next door", "on the same street" or "at the Community Centre" only when the data supports it. Keep ratings in the evidence. Include a number only if it helps the reader.
+- Style examples only. Never borrow facts, names or dates from the examples:
+  "Ben next door has a generator that can run Rosa's oxygen machine. It runs until 23 Dec, past the earliest time power could return."
+  "Karl can charge a phone at the Community Centre."
 """.trimIndent()
 
     val SCHEMA: JSONObject = JSONObject("""
@@ -50,14 +54,9 @@ Rules:
         ds.resources.filter { it.resourceType.equals(need.needType, ignoreCase = true) && it.householdId != need.householdId }
 
     // Offer confirmation and Eva's approval of a pairing are different facts.
-    private fun reviewLine(match: Match, ds: Dataset): String? = when {
-        match.duplicateOf != null -> "Eva must check this possible duplicate."
-        match.resourceId == null -> "There is no compatible offer right now."
-        ds.resourceById[match.resourceId]?.confirmed != true -> "This is only a lead. Eva must check it."
-        match.trust == Trust.UNCLEAR -> "Eva must check whether this offer works for the request."
-        match.trust == Trust.EVA_MUST_CONFIRM -> "Eva must confirm this pairing before anyone relies on it."
-        else -> null
-    }
+    private fun reviewLine(match: Match, ds: Dataset): String? =
+        if (match.trust != Trust.CONFIRMED || ds.resourceById[match.resourceId]?.confirmed != true) match.reason
+        else null
 
     private val assurance = Regex(
         """\b(approv\w*|guarantee\w*|promis\w*|available|confirmed|reserved|secured|go now|go ahead|head over|proceed|signed off|ready for pickup)\b""",

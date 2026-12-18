@@ -142,11 +142,11 @@ object MatchEngine {
         val checks = sameType.map { it to works(it, ds, now) }
         val working = checks.filter { it.second.works != Works.NO }
         if (working.isEmpty()) {
-            val why = checks.joinToString("; ") { (r, w) -> "${r.resourceId} ${ownerName(r, ds)}: ${w.phrase}" }
+            val why = checks.first().second.phrase.replaceFirstChar { it.uppercase() }
             return Match(
                 needId = need.needId, resourceId = null, trust = Trust.NO_MATCH,
-                reason = "No ${need.needType} offer works right now ($why).",
-                citedFields = (listOf(typeCite) + lcCite + checks.flatMap { it.second.cited }).distinct(),
+                reason = "$why. Eva needs to find another way to help ${MatchWords.name(needHouse, "this neighbour")}.",
+                citedFields = (listOfNotNull(typeCite, needHouse?.let { Cite.household(it, HouseholdCols.NAME) }) + lcCite + checks.flatMap { it.second.cited }).distinct(),
                 warnings = if (need.lifeCritical) listOf("life-critical: Eva must find help") else emptyList(),
             )
         }
@@ -166,10 +166,13 @@ object MatchEngine {
         val rejections = rejected.map { "${it.r.resourceId} is too small: ${it.fit.note}" }
         val rejectionEvidence = rejected.flatMap { it.fit.cited }
         if (candidates.isEmpty()) {
+            val shortage = rejected.first().fit.note.orEmpty()
+            val explanation = if (shortage.startsWith("no ")) "There are $shortage on this offer."
+                else "${MatchWords.name(needHouse, "Your neighbour")} ${shortage.replace(", only ", ", but only ").replace(" left", " remain")}."
             return Match(
                 needId = need.needId, resourceId = null, trust = Trust.NO_MATCH,
-                reason = "No compatible offer. " + rejections.joinToString(". "),
-                citedFields = (listOf(typeCite) + lcCite + rejectionEvidence).distinct(),
+                reason = "$explanation Eva needs to find another option.",
+                citedFields = (listOfNotNull(typeCite, needHouse?.let { Cite.household(it, HouseholdCols.NAME) }) + lcCite + rejectionEvidence).distinct(),
                 warnings = listOf("may not fit") + rejections +
                     if (need.lifeCritical) listOf("life-critical: Eva must find help") else emptyList(),
             )
@@ -189,6 +192,7 @@ object MatchEngine {
         if (!best.fit.capacityKnown) warnings += "capacity unknown"
         if (!best.fit.demandKnown) warnings += "Requested amount unclear. Ask for a number and unit."
         if (best.fit.mayNotFit) warnings += "may not fit"
+        val uncertain = trust == Trust.UNCLEAR
         if (need.lifeCritical) trust = Trust.EVA_MUST_CONFIRM
 
         val confirmCite = if (r.confirmed) {
@@ -198,21 +202,10 @@ object MatchEngine {
             )
         } else listOf(Cite.resource(r, ResourceCols.CONFIRMED))
 
-        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite + rejectionEvidence).distinct()
+        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite + rejectionEvidence +
+            MatchWords.evidence(need, r, ds)).distinct()
 
-        val owner = ds.householdOf(r)
-        val who = owner?.let { "${it.name}, ${it.address}," } ?: "${r.resourceId}"
-        val capText = if (best.fit.capacityKnown) r.capacity else "capacity unknown"
-        val confirmText = if (r.confirmed) {
-            if (r.confirmedBy.isNotBlank()) "confirmed by ${r.confirmedBy}" else "confirmed"
-        } else "not confirmed yet, so it is a lead, not a promise"
-        val parts = listOfNotNull(
-            "$who offers ${need.needType} ($capText)",
-            best.work.phrase,
-            best.fit.note.takeUnless { r.resourceType == "drinking water" },
-            confirmText,
-        )
-        val reason = parts.joinToString("; ") + "."
+        val reason = MatchWords.offer(need, r, ds, uncertain)
 
         return Match(
             needId = need.needId,
@@ -271,8 +264,7 @@ object MatchEngine {
             needId = need.needId,
             resourceId = null,
             trust = if (need.lifeCritical) Trust.EVA_MUST_CONFIRM else Trust.UNCLEAR,
-            reason = "Same address and a similar name as ${o?.name ?: original.householdId} (${original.householdId}), " +
-                "who already asked for ${original.needType} in ${original.needId}; not counted twice until Eva checks.",
+            reason = "This looks like a request from the same home. Eva can check whether it’s been counted twice.",
             citedFields = cited,
             warnings = listOf("possible duplicate of ${original.householdId}"),
             duplicateOf = original.needId,
@@ -309,7 +301,7 @@ object MatchEngine {
             val resource = ds.resourceById[match.resourceId] ?: return@map match
             val (cover, evidence) = stock.water(resource, ds.needById.getValue(match.needId)) ?: return@map match
             match.copy(
-                reason = "${match.reason} ${cover.summary}.",
+                reason = "${match.reason.substringBefore(".")}. That gives ${cover.duration} of cover at ${cover.litresPerDay} litres a day.",
                 citedFields = (match.citedFields + evidence).distinct(),
                 water = cover,
             )
@@ -347,7 +339,4 @@ object MatchEngine {
             Trust.CONFIRMED -> 4
         }
     }
-
-    private fun ownerName(r: Resource, ds: Dataset) = ds.householdOf(r)?.name ?: r.householdId
-
 }

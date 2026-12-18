@@ -75,6 +75,7 @@ class AiPromptTest {
         val result = check("N-02", """{"resource_id":"R-03","reason":"Ben has a generator.",
             "cited_fields":["R-03.power_source = generator"],"warnings":[],"needs_person":false}""") as AiPrompt.Check.Valid
         assertTrue(result.view.needsPerson)
-        assertTrue(result.view.reason.startsWith("Eva must confirm"))
+        assertTrue(result.view.reason == board.matches.single { it.needId == "N-02" }.reason)
+        assertTrue(result.view.reason.startsWith("Ben next door"))
     }
 }
