@@ -12,6 +12,7 @@ import com.mega.blackoutbuddy.data.Need
 import com.mega.blackoutbuddy.data.Resource
 import com.mega.blackoutbuddy.data.Times
 import com.mega.blackoutbuddy.data.Trust
+import com.mega.blackoutbuddy.data.Zone
 import com.mega.blackoutbuddy.domain.AppClock
 import com.mega.blackoutbuddy.domain.Counts
 import com.mega.blackoutbuddy.domain.MatchEngine
@@ -34,6 +35,10 @@ data class CardUi(
     val changed: Boolean,
     /** True when this need had a resource before the last change and now has none. */
     val lost: Boolean,
+    /** Zone of the household that needs help (read-only, for display). */
+    val needZone: Zone? = null,
+    /** Zone of the household that offers help (read-only, for display). */
+    val ownerZone: Zone? = null,
 ) {
     val lifeCritical: Boolean get() = need.lifeCritical
 }
@@ -100,6 +105,8 @@ class MainViewModel : ViewModel() {
                 since = Times.since(need.reportedAt, now),
                 changed = before != null && before != (m.resourceId to m.trust),
                 lost = before?.first != null && m.resourceId == null,
+                needZone = ds.householdOf(need)?.let { ds.zoneById[it.zone] },
+                ownerZone = res?.let { ds.householdOf(it) }?.let { ds.zoneById[it.zone] },
             )
         }
         val dark = ds.zones.filter { !it.hasPower }

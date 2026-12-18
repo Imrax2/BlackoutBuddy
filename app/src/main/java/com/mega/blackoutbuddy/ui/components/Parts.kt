@@ -1,6 +1,13 @@
 package com.mega.blackoutbuddy.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,18 +29,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mega.blackoutbuddy.ui.theme.BB
+import com.mega.blackoutbuddy.ui.theme.MonoStyle
 import com.mega.blackoutbuddy.ui.theme.Motion
 import com.mega.blackoutbuddy.ui.theme.Radius
 
-/** Shared building blocks. Screens compose these instead of one-off layouts. */
+/** Shared building blocks (DESIGN_v2). Screens compose these instead of one-off layouts. */
 
-/** Surface card with the standard 20dp corners and 16dp padding. */
+/** Surface card: #111, 22dp corners, 16dp padding. */
 @Composable
 fun SurfaceCard(
     modifier: Modifier = Modifier,
@@ -52,18 +72,34 @@ fun SurfaceCard(
     )
 }
 
-/** Labelled block inside a sheet (need / offer). Optional accent border. */
+/**
+ * Labelled card inside a sheet ("Needs" / "Can help"). [lit] adds the amber inner border
+ * and a soft amber glow: the thing that has power or help.
+ */
 @Composable
-fun InfoBlock(label: String, accent: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+fun InfoBlock(
+    label: String,
+    accent: Color? = null,
+    lit: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(Radius.card)
+    val borderColor = when {
+        lit -> BB.amber.copy(alpha = 0.45f)
+        accent != null -> accent.copy(alpha = 0.5f)
+        else -> Color.Transparent
+    }
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .then(if (lit) Modifier.glow(BB.amber.copy(alpha = 0.12f), 28.dp, Radius.card) else Modifier)
+            .clip(shape)
             .background(BB.surface)
-            .then(if (accent != null) Modifier.border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else Modifier)
-            .padding(14.dp),
+            .border(1.dp, borderColor, shape)
+            .padding(16.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = accent ?: BB.textDim)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = accent ?: BB.textDim)
         Spacer(Modifier.height(4.dp))
         content()
     }
@@ -72,42 +108,91 @@ fun InfoBlock(label: String, accent: Color? = null, content: @Composable ColumnS
 /** "Label   value" row. Pass "unknown" for blanks; never fill. */
 @Composable
 fun FieldRow(label: String, value: String) {
-    Row(Modifier.padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BB.textDim, modifier = Modifier.width(84.dp))
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = BB.textDim, modifier = Modifier.width(96.dp))
         Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }
 
-/** Evidence chip for a cited field, e.g. "R-03.capacity = 1 device, up to 500 W". */
+/** Evidence chip for a cited field: mono 12sp on #1A1A1A, 1dp #333, radius 10. */
 @Composable
 fun EvidenceChip(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
-        color = BB.text,
+        style = MonoStyle.chip,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(BB.surface)
-            .border(0.5.dp, BB.line, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .clip(RoundedCornerShape(Radius.chip))
+            .background(BB.surfaceHigh)
+            .border(1.dp, BB.line, RoundedCornerShape(Radius.chip))
+            .padding(horizontal = 9.dp, vertical = 6.dp),
     )
 }
 
-/** Yellow warning line (unclear, duplicate, may not fit). */
+/** Warning: unclear yellow at 8% fill, 35% border, a triangle icon, 15sp text. */
 @Composable
-fun WarningRow(text: String) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Dot(BB.unclear, Modifier)
-        Spacer(Modifier.width(8.dp))
-        Text(text.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = BB.unclear)
+fun WarningRow(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(BB.unclear.copy(alpha = 0.08f))
+            .border(1.dp, BB.unclear.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        WarningTriangle(BB.unclearText, Modifier.padding(top = 2.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = BB.unclearText)
     }
 }
 
-/** Selectable pill chip (need types). Amber when selected. */
+@Composable
+fun WarningTriangle(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(18.dp)) {
+        val w = size.width
+        val s = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        val p = Path().apply { moveTo(w * 0.5f, w * 0.12f); lineTo(w * 0.92f, w * 0.88f); lineTo(w * 0.08f, w * 0.88f); close() }
+        drawPath(p, color, style = s)
+        drawLine(color, Offset(w * 0.5f, w * 0.42f), Offset(w * 0.5f, w * 0.62f), s.width, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.5f, w * 0.75f), Offset(w * 0.5f, w * 0.76f), s.width, StrokeCap.Round)
+    }
+}
+
+/** Stat tile: mono 30sp number, 13sp dim label. Amber number only for "need Eva". */
+@Composable
+fun StatTile(
+    value: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    color: Color = BB.text,
+    background: Color = BB.surface,
+    numberSize: Int = 30,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        AnimatedContent(
+            targetState = value,
+            transitionSpec = {
+                val up = targetState > initialState
+                (slideInVertically(Motion.default()) { if (up) it else -it } + fadeIn(Motion.default())) togetherWith
+                    (slideOutVertically(Motion.default()) { if (up) -it else it } + fadeOut(Motion.default()))
+            },
+            label = "stat",
+        ) { Text("$it", style = MonoStyle.of(numberSize, androidx.compose.ui.text.font.FontWeight.Bold, color)) }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = BB.textDim)
+    }
+}
+
+/** Selectable pill chip. Amber when selected. */
 @Composable
 fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) BB.amber.copy(alpha = 0.2f) else BB.surface, Motion.default(), label = "chipBg")
+    val bg by animateColorAsState(if (selected) BB.amberTint else BB.surface, Motion.default(), label = "chipBg")
     val fg by animateColorAsState(if (selected) BB.amber else BB.text, Motion.default(), label = "chipFg")
     Text(
         label,
@@ -115,15 +200,16 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
         color = fg,
         modifier = Modifier
             .pressScale(interaction)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .background(bg)
-            .border(0.5.dp, if (selected) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
+            .border(1.dp, if (selected) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
             .clickable(interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
     )
 }
 
-/** Small amber text button ("Undo", "Copy text", "Now"). */
+/** Small amber text button ("Undo", "Copy text", "Now"). 48dp tall touch target. */
 @Composable
 fun TextAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
@@ -131,47 +217,84 @@ fun TextAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit
         style = MaterialTheme.typography.labelLarge,
         color = BB.amber,
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
     )
 }
 
-/** Full-width amber button. Greyed out when disabled. */
+/** The one amber action on a screen. Full width, 56dp (pass 60 for "Send to Eva"). */
 @Composable
-fun PrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(
+    label: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    height: Dp = 56.dp,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (enabled) BB.amber else BB.surfaceHigh, Motion.default(), label = "primaryBg")
     Text(
         label,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
         color = if (enabled) Color.Black else BB.textDim,
         textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = modifier
             .pressScale(interaction)
             .fillMaxWidth()
+            .defaultMinSize(minHeight = height)
+            .then(if (enabled) Modifier.glow(BB.amber.copy(alpha = 0.18f), 18.dp, height / 2) else Modifier)
             .clip(CircleShape)
             .background(bg)
-            .clickable(interaction, indication = null, enabled = enabled, onClick = onClick)
-            .padding(vertical = 16.dp),
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = (height - 22.dp) / 2),
     )
 }
 
-/** Full-width outlined amber button ("Draft SMS"). */
+/** Secondary button: #151515, 1dp #333, 56dp. Never amber, so it can sit next to the primary. */
 @Composable
-fun OutlineButton(label: String, onClick: () -> Unit) {
+fun SecondaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
-        color = BB.amber,
+        color = if (enabled) BB.text else BB.textDim,
         textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = modifier
             .pressScale(interaction)
-            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .clip(CircleShape)
-            .border(1.dp, BB.amber.copy(alpha = 0.5f), CircleShape)
-            .clickable(interaction, indication = null, onClick = onClick)
-            .padding(vertical = 14.dp),
+            .background(BB.surfaceButton)
+            .border(1.dp, BB.line, CircleShape)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 17.dp),
     )
+}
+
+/** Old name for the full-width secondary button. */
+@Composable
+fun OutlineButton(label: String, onClick: () -> Unit) = SecondaryButton(label, Modifier.fillMaxWidth(), onClick = onClick)
+
+/** Round 44dp icon-ish button ("Aa", back, recenter). Content is drawn by the caller. */
+@Composable
+fun RoundButton(
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    androidx.compose.foundation.layout.Box(
+        modifier
+            .pressScale(interaction)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(BB.surfaceButton)
+            .border(1.dp, BB.line, CircleShape)
+            .clickable(interaction, indication = null, onClick = onClick)
+            .semantics { role = Role.Button; this.contentDescription = contentDescription }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

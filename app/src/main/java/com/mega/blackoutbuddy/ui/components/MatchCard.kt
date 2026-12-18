@@ -7,18 +7,19 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,35 +38,60 @@ import com.mega.blackoutbuddy.data.Trust
 import com.mega.blackoutbuddy.ui.CardUi
 import com.mega.blackoutbuddy.ui.theme.BB
 import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
+import com.mega.blackoutbuddy.ui.theme.MonoStyle
 import com.mega.blackoutbuddy.ui.theme.Motion
 import com.mega.blackoutbuddy.ui.theme.Radius
 
-/** "Offered by …" line. Never presents a lead as available. */
-fun offerLine(card: CardUi): String {
-    val m = card.match
-    val owner = card.owner
-    return when {
-        m.duplicateOf != null -> "Possible duplicate of ${m.duplicateOf}"
-        card.resource == null -> if (card.lost) "Lost its match" else "No offer works right now"
-        m.trust == Trust.LEAD -> "Lead from ${owner?.name ?: card.resource.householdId}, ${owner?.address ?: "address unknown"}"
-        else -> "Offered by ${owner?.name ?: card.resource.householdId}, ${owner?.address ?: "address unknown"}"
+/** Old one-line offer text, kept for callers outside the card. */
+fun offerLine(card: CardUi): String = offerName(card).replaceFirstChar { it.uppercase() }
+
+/** 1 -> 0.45 alpha every 1.4 s while a life-critical match waits for Eva. 1f when off. */
+@Composable
+fun criticalPulse(active: Boolean): Float {
+    val reduced = LocalReducedMotion.current
+    if (!active || reduced) return 1f
+    return rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(tween(Motion.PULSE_MS / 2), RepeatMode.Reverse),
+        label = "pulseAlpha",
+    ).value
+}
+
+/** Status dot + its word. Colour is never alone. */
+@Composable
+fun StatusLine(card: CardUi, modifier: Modifier = Modifier) {
+    val pulsing = card.lifeCritical && !card.evaConfirmed
+    val a = criticalPulse(pulsing)
+    val (dot, word, wordColor) = when {
+        card.lifeCritical -> Triple(if (card.evaConfirmed) BB.confirmed else BB.critical, "Life-critical", BB.criticalText)
+        card.match.trust == Trust.LEAD -> Triple(BB.lead, typeLabel(card.need.needType), BB.textDim)
+        card.match.resourceId == null -> Triple(BB.textDim, typeLabel(card.need.needType), BB.textDim)
+        else -> Triple(BB.amber, typeLabel(card.need.needType), BB.textDim)
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .then(if (pulsing) Modifier.glowCircle(BB.critical.copy(alpha = 0.5f), 8.dp, a) else Modifier)
+                .graphicsLayer { alpha = a }
+                .clip(CircleShape)
+                .background(dot),
+        )
+        Spacer(Modifier.width(8.dp))
+        val text = if (card.lifeCritical) "Life-critical · ${card.need.needType}" else word
+        Text(text, style = MaterialTheme.typography.labelMedium, color = wordColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/**
+ * Match card. Full form: status + age, sentence title, From → To, badge + place.
+ * Compact form (second and later critical cards): status, title and age on two short rows.
+ */
 @Composable
-fun MatchCard(card: CardUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MatchCard(card: CardUi, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     val reduced = LocalReducedMotion.current
-    val pulsing = card.lifeCritical && !card.evaConfirmed
-
-    val pulse = if (pulsing && !reduced) {
-        rememberInfiniteTransition(label = "pulse").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.3f,
-            animationSpec = infiniteRepeatable(tween(Motion.PULSE_MS / 2), RepeatMode.Reverse),
-            label = "pulseAlpha",
-        ).value
-    } else 1f
 
     // Brief highlight when a recompute changed this card.
     val flash = remember { Animatable(0f) }
@@ -73,49 +101,54 @@ fun MatchCard(card: CardUi, onClick: () -> Unit, modifier: Modifier = Modifier) 
             flash.animateTo(0f, tween(600))
         }
     }
+    val shape = RoundedCornerShape(Radius.card)
+    val border = if (card.lifeCritical && !card.evaConfirmed) BB.criticalBorder else Color.Transparent
 
-    Row(
+    Column(
         modifier
             .pressScale(interaction)
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(Radius.card))
+            .clip(shape)
             .background(lerp(BB.surface, BB.surfaceHigh, flash.value))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = if (compact) 14.dp else 16.dp),
     ) {
-        if (card.lifeCritical) {
-            Box(
-                Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .background(if (card.evaConfirmed) BB.confirmed else BB.critical.copy(alpha = pulse)),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusLine(card, Modifier.weight(1f))
+            Text(card.since, style = MonoStyle.meta)
         }
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    card.household?.name ?: card.need.householdId,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (card.lifeCritical) {
-                    Text(card.since, style = MaterialTheme.typography.labelMedium, color = BB.critical)
-                }
-            }
-            Text(card.household?.address ?: "address unknown", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-            Spacer(Modifier.height(8.dp))
-            Text(card.need.needType, style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-            Text(card.need.details.ifBlank { "No details given" }, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("→", color = BB.textDim, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.width(8.dp))
-                Text(offerLine(card), style = MaterialTheme.typography.bodySmall, color = if (card.lost) BB.text else BB.textDim)
-            }
-            Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+        Text(
+            needTitle(card),
+            style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (compact) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                offerName(card).replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.bodySmall,
+                color = BB.textDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            return@Column
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(fromTo(card), style = MaterialTheme.typography.bodySmall, color = if (card.lost) BB.text else BB.textDim)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             TrustBadge(card.match.trust, card.lifeCritical, card.evaConfirmed)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                offerPlace(card),
+                style = MonoStyle.meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

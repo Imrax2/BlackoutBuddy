@@ -42,45 +42,69 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import com.mega.blackoutbuddy.ui.Toast
 import com.mega.blackoutbuddy.ui.theme.BB
+import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
+import com.mega.blackoutbuddy.ui.theme.MonoStyle
 import com.mega.blackoutbuddy.ui.theme.Motion
 import com.mega.blackoutbuddy.ui.theme.Radius
 import kotlinx.coroutines.delay
 
-/** Floating pill nav. One highlight pill slides between tabs. */
+/**
+ * Floating pill nav, centred 22dp above the bottom. rgba(30,30,30,.92) with a 1dp #333 line.
+ * One solid amber pill slides between tabs on the default spring.
+ */
 @Composable
 fun PillNav(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val itemW = 92.dp
-    val x by animateDpAsState(itemW * selected, Motion.default(), label = "navHighlight")
+    val itemW = 88.dp
+    val itemH = 48.dp
+    val reduced = LocalReducedMotion.current
+    val x by animateDpAsState(
+        itemW * selected,
+        if (reduced) androidx.compose.animation.core.snap() else Motion.default(),
+        label = "navHighlight",
+    )
     Box(
         modifier
             .navigationBarsPadding()
-            .padding(bottom = 16.dp)
+            .padding(bottom = 22.dp)
             .clip(CircleShape)
-            .background(BB.surfaceHigh.copy(alpha = 0.94f))
-            .border(0.5.dp, BB.line, CircleShape)
-            .padding(5.dp),
+            .background(Color(0xEB1E1E1E))
+            .border(1.dp, BB.line, CircleShape)
+            .padding(6.dp),
     ) {
         Box(
             Modifier
                 .offset(x = x)
-                .size(itemW, 40.dp)
+                .size(itemW, itemH)
                 .clip(CircleShape)
-                .background(BB.amber.copy(alpha = 0.2f)),
+                .background(BB.amber),
         )
-        Row {
+        Row(Modifier.selectableGroup()) {
             labels.forEachIndexed { i, label ->
-                val c by animateColorAsState(if (i == selected) BB.amber else BB.textDim, Motion.default(), label = "navText")
+                val c by animateColorAsState(if (i == selected) Color.Black else BB.text, Motion.default(), label = "navText")
                 val interaction = remember { MutableInteractionSource() }
                 Box(
                     Modifier
                         .pressScale(interaction)
-                        .size(itemW, 40.dp)
+                        .size(itemW, itemH)
                         .clip(CircleShape)
-                        .clickable(interaction, indication = null) { onSelect(i) },
+                        .selectable(i == selected, interaction, indication = null, role = Role.Tab) { onSelect(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = c, style = MaterialTheme.typography.labelLarge) }
+                ) {
+                    Text(
+                        label,
+                        color = c,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = if (i == selected) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -121,45 +145,27 @@ fun ToastHost(toast: Toast?, onDone: (Toast) -> Unit, modifier: Modifier = Modif
     }
 }
 
+/** "Offline · synced 09:28", mono 12sp, 1dp #3A3A3A. */
 @Composable
 fun OfflinePill(asOf: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(CircleShape)
-            .background(BB.surfaceHigh)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .border(1.dp, Color(0xFF3A3A3A), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(BB.textDim))
-        Spacer(Modifier.width(6.dp))
-        Text("Offline · last synced $asOf", style = MaterialTheme.typography.labelMedium, color = BB.textDim)
+        Spacer(Modifier.width(8.dp))
+        Text("Offline · synced $asOf", style = MonoStyle.of(12, color = BB.textDim))
     }
 }
 
-/** Counter row: number animates up/down when it changes. */
+/** Counter row of StatTiles. Each number animates when it changes. */
 @Composable
 fun Counters(items: List<Triple<String, Int, Color>>, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { (label, value, color) ->
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(Radius.card))
-                    .background(BB.surface)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                AnimatedContent(
-                    targetState = value,
-                    transitionSpec = {
-                        val up = targetState > initialState
-                        (slideInVertically(Motion.default()) { if (up) it else -it } + fadeIn(Motion.default())) togetherWith
-                            (slideOutVertically(Motion.default()) { if (up) -it else it } + fadeOut(Motion.default()))
-                    },
-                    label = "counter",
-                ) { Text("$it", style = MaterialTheme.typography.headlineMedium, color = color) }
-                Text(label, style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-            }
-        }
+        items.forEach { (label, value, color) -> StatTile(value, label, Modifier.weight(1f), color) }
     }
 }
 
