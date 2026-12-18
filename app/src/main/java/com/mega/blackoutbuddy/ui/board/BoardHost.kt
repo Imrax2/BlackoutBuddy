@@ -123,7 +123,7 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
                         state = state,
                         ai = state.ai[card.need.needId],
                         onClose = { vm.select(null) },
-                        onConfirm = { vm.confirmByEva(card.need.needId) },
+                        onConfirm = { vm.confirmByEva(card) },
                         onUndo = { vm.undoConfirm(card.need.needId) },
                         modifier = if (reduced) Modifier else Modifier.sharedBounds(
                             sharedContentState = rememberSharedContentState("card-${card.need.needId}"),

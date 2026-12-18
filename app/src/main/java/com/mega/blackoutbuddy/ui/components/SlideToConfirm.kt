@@ -27,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.onClick
@@ -42,7 +41,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Slide to confirm: 64dp pill (#1A1A1A, 1dp #333), amber 52dp knob with an arrow.
+ * Slide to confirm: 64dp pill (#1A1A1A, 1dp #333), blue 52dp knob with an arrow.
  * Release past 85% to confirm; otherwise it springs back. Screen readers get a plain button.
  */
 @Composable
@@ -68,13 +67,13 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
         val max = with(density) { (maxWidth - thumb - inset * 2).toPx() }.coerceAtLeast(1f)
         val progress = (x.value / max).coerceIn(0f, 1f)
 
-        // Amber trail behind the knob.
+        // Blue trail behind the knob.
         Box(
             Modifier
                 .fillMaxHeight()
                 .width(with(density) { x.value.toDp() } + thumb + inset * 2)
                 .graphicsLayer { alpha = progress }
-                .background(BB.amberTint),
+                .background(BB.blueTint),
         )
         Text(
             label,
@@ -88,9 +87,9 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
                 .padding(inset)
                 .offset { IntOffset(x.value.roundToInt(), 0) }
                 .size(thumb)
-                .glowCircle(BB.amberGlow, 10.dp)
+                .glowCircle(BB.blueGlow, 10.dp)
                 .clip(CircleShape)
-                .background(BB.amber)
+                .background(BB.blue)
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(0f, max)) } },
@@ -105,7 +104,7 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.Black)
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = BB.onBlue)
         }
     }
 }

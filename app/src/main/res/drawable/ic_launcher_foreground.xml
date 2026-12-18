@@ -1,6 +1,18 @@
+<!-- BlackoutBuddy mascot from web/public/logo.svg, centred inside the adaptive icon safe area. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF9230"
-        android:pathData="M58,30 L40,58 L52,58 L48,78 L68,48 L56,48 Z" />
+    android:viewportWidth="1080" android:viewportHeight="1080">
+    <group android:translateX="-103.2" android:translateY="216.8"
+        android:scaleX="0.8" android:scaleY="0.8">
+        <path android:name="bubble" android:fillColor="#0D0D0D"
+            android:pathData="M487 423 C487 315 544 258 655 235 C726 219 817 205.8 871 205.8 C996 205.8 1027 291 1035.1 396 C1043.2 501 999 561 889 583.6 C828 596 745 609 659 607.5 C586 606.2 580 680.4 497 680.4 C485 680.4 484.2 670.4 491.4 663 C526 631 553 591 528.5 556.5 C499 515 487 471 487 423Z" />
+        <path android:name="ray-long" android:fillColor="#0D0D0D"
+            android:pathData="M1004 216.1L1052.2 138.6C1061.7 123.4 1078.1 125.5 1087.3 133.8C1097 142.5 1097.4 158 1086.7 167.7L1016.6 227.5C1009.3 233.4 998.8 224.3 1004 216.1Z" />
+        <path android:name="ray-short" android:fillColor="#0D0D0D"
+            android:pathData="M1034.7 250.8L1095.4 218.6C1107.3 212.3 1117.5 218.4 1120.5 228.2C1123.7 238.1 1118 247.9 1109 250L1039.6 264C1031.7 265.7 1027.6 254.4 1034.7 250.8Z" />
+        <path android:name="eye-left" android:fillColor="@color/mascot_lime"
+            android:pathData="M799 331C822 331 832 358 826.6 393C820 435 800 473.4 774.2 473.4C750.2 473.4 742.7 445.4 747.9 410C754.2 367 774.2 331 799 331Z" />
+        <path android:name="eye-right" android:fillColor="@color/mascot_lime"
+            android:pathData="M908.6 309.6C931.3 309.6 939.3 337.2 934.8 371.3C929.1 414 907.5 451.8 882.5 451.8C859 451.8 850.9 422.8 856.2 389.1C862.9 347 884.5 309.6 908.6 309.6Z" />
+    </group>
 </vector>

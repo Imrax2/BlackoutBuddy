@@ -56,7 +56,7 @@ fun streetRows(state: UiState, cap: Int = 8): List<StreetRow> {
 }
 
 /**
- * Board B power strip: 10dp rounded bars filling the width. On = amber with glow, off = #1A1A1A,
+ * Board B power strip: 10dp rounded bars filling the width. On = blue with glow, off = #1A1A1A,
  * life-critical = red, pulsing until Eva confirms. When a street's power changes the bars
  * light up left to right, 30 ms apart, each fading in under 600 ms.
  */
@@ -102,7 +102,7 @@ private fun PowerBar(on: Boolean, critical: Boolean, index: Int, modifier: Modif
     val target = when {
         !shown -> BB.powerOff
         critical -> BB.critical
-        on -> BB.amber
+        on -> BB.blue
         else -> BB.powerOff
     }
     val color by animateColorAsState(target, tween(dur, delay), label = "bar")
@@ -111,7 +111,7 @@ private fun PowerBar(on: Boolean, critical: Boolean, index: Int, modifier: Modif
     Box(
         modifier
             .height(10.dp)
-            .glow(if (critical) BB.critical.copy(alpha = 0.5f) else BB.amberGlow, 8.dp, 5.dp, glow * pulse)
+            .glow(if (critical) BB.critical.copy(alpha = 0.5f) else BB.blueGlow, 8.dp, 5.dp, glow * pulse)
             .graphicsLayer { alpha = if (critical) pulse else 1f }
             .clip(RoundedCornerShape(5.dp))
             .background(color),

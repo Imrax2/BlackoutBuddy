@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.mega.blackoutbuddy.AppGraph
 import com.mega.blackoutbuddy.ai.AiCoordinator
 import com.mega.blackoutbuddy.ai.AiView
+import com.mega.blackoutbuddy.ai.IntakeReview
+import com.mega.blackoutbuddy.ai.NeedIntake
 import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
 import com.mega.blackoutbuddy.data.Match
 import com.mega.blackoutbuddy.data.Need
+import com.mega.blackoutbuddy.data.Repository
 import com.mega.blackoutbuddy.data.Resource
 import com.mega.blackoutbuddy.data.Times
 import com.mega.blackoutbuddy.data.Trust
@@ -44,8 +47,7 @@ data class CardUi(
 
     /** Same test as MatchEngine.counts().needEva: this match still needs Eva. Read-only. */
     val needsEva: Boolean
-        get() = !evaConfirmed &&
-            match.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
+        get() = !MatchEngine.covered(match, evaConfirmed)
 }
 
 data class UiState(
@@ -80,12 +82,13 @@ class MainViewModel : ViewModel() {
     private val dataAsOf = Times.hhmm(AppClock.now.value)
 
     val state: StateFlow<UiState> = combine(
-        repo.dataset, AppClock.now, repo.evaConfirmed, network.online, aiCoordinator.views,
+        repo.dataset, AppClock.now, repo.approvals, network.online, aiCoordinator.views,
     ) { ds, now, eva, online, ai -> build(ds, now, eva, online).copy(ai = ai) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, build(repo.dataset.value, AppClock.now.value, emptySet(), true))
 
-    private fun build(ds: Dataset, now: LocalDateTime, eva: Set<String>, online: Boolean): UiState {
+    private fun build(ds: Dataset, now: LocalDateTime, approvals: Set<Repository.Approval>, online: Boolean): UiState {
         val board = MatchEngine.run(ds, now)
+        val eva = approvals.intersect(repo.validPairings(ds, board.matches, now)).mapTo(mutableSetOf()) { it.needId }
         aiCoordinator.update(board.matches, ds, now, online)
         val current = board.matches.associate { it.needId to (it.resourceId to it.trust) }
         // Only a change in data or time moves the "before" snapshot (AI/eva/online updates don't).
@@ -108,10 +111,7 @@ class MainViewModel : ViewModel() {
                 owner = res?.let { ds.householdOf(it) },
                 evaConfirmed = m.needId in eva,
                 // A need registered "if power goes out" counts from when the street went dark.
-                since = ds.householdOf(need)?.let { ds.zoneById[it.zone] }
-                    ?.takeIf { need.activeWhen.trim().equals("if power goes out", true) && it.offSince.isNotBlank() }
-                    ?.let { Times.since(it.offSince, now) }
-                    ?: Times.since(need.reportedAt, now),
+                since = MatchEngine.age(need, ds, now),
                 changed = before != null && before != (m.resourceId to m.trust),
                 lost = before?.first != null && m.resourceId == null,
                 needZone = ds.householdOf(need)?.let { ds.zoneById[it.zone] },
@@ -143,7 +143,7 @@ class MainViewModel : ViewModel() {
     fun toggleZone(zone: String) {
         val now = AppClock.now.value
         val before = MatchEngine.run(repo.dataset.value, now).matches.associate { it.needId to (it.resourceId to it.trust) }
-        repo.toggleZone(zone)
+        repo.toggleZone(zone, now)
         val ds = repo.dataset.value
         val after = MatchEngine.run(ds, now).matches
         val changed = after.count { m -> before[m.needId] != (m.resourceId to m.trust) } +
@@ -155,15 +155,25 @@ class MainViewModel : ViewModel() {
 
     fun resetZones() = repo.resetZones()
 
-    fun setClock(t: LocalDateTime) = AppClock.set(t)
-    fun resetClock() = AppClock.reset()
+    fun setClock(t: LocalDateTime) {
+        repo.reconcile(t)
+        AppClock.set(t)
+    }
+    fun resetClock() = setClock(AppClock.DEFAULT)
 
-    fun confirmByEva(needId: String) {
-        repo.setEvaConfirmed(needId, true)
-        showToast("Match confirmed")
+    fun confirmByEva(card: CardUi) {
+        val confirmed = card.resource?.let { repo.confirm(card.need.needId, it) } == true
+        showToast(if (confirmed) "Match confirmed" else "Match changed. Review it again.")
     }
 
-    fun undoConfirm(needId: String) = repo.setEvaConfirmed(needId, false)
+    fun undoConfirm(needId: String) = repo.undoConfirm(needId)
+
+    val intakeConfigured get() = AppGraph.ai.hasKey
+
+    suspend fun understand(text: String): IntakeReview? {
+        if (!network.online.value || !intakeConfigured || text.isBlank()) return null
+        return NeedIntake.request(text, AppGraph.ai::complete)
+    }
 
     /** Resident posts a need: it's active now and matching runs immediately. Returns the new need id. */
     fun postNeed(householdId: String, type: String, details: String, lifeCritical: Boolean): String {

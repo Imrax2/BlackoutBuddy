@@ -11,6 +11,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import com.mega.blackoutbuddy.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +77,7 @@ import com.mega.blackoutbuddy.ui.components.OfflinePill
 import com.mega.blackoutbuddy.ui.components.NoticeBanner
 import com.mega.blackoutbuddy.ui.components.StormNotice
 import com.mega.blackoutbuddy.ui.components.StreetBars
+import com.mega.blackoutbuddy.ui.components.linkedNames
 import com.mega.blackoutbuddy.ui.components.firstName
 import com.mega.blackoutbuddy.ui.components.pressScale
 import com.mega.blackoutbuddy.ui.components.staggerIn
@@ -192,6 +199,10 @@ fun BoardList(
 @Composable
 private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(colorResource(R.color.mascot_lime))) {
+            Image(painterResource(R.drawable.ic_launcher_foreground), "BlackoutBuddy", Modifier.fillMaxSize().scale(1.5f))
+        }
+        Spacer(Modifier.width(10.dp))
         // Title and clock share a FlowRow: at large text sizes the clock drops under the title.
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -217,12 +228,12 @@ private fun TopRow(state: UiState, onClockTap: () -> Unit, end: @Composable () -
     }
 }
 
-/** HeroNumber: 112sp mono. Amber with a soft glow when someone needs Eva, text colour at zero. */
+/** HeroNumber: 112sp mono. Blue with a soft glow when someone needs Eva, text colour at zero. */
 @Composable
 private fun Hero(plan: BoardPlan, line: String) {
     val n = plan.needEva.size
     val reduced = LocalReducedMotion.current
-    val color by animateColorAsState(if (n > 0) BB.amber else BB.text, Motion.default(), label = "heroColor")
+    val color by animateColorAsState(if (n > 0) BB.blue else BB.text, Motion.default(), label = "heroColor")
     val glow by animateFloatAsState(if (n > 0) 1f else 0f, Motion.default(), label = "heroGlow")
     Column(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
@@ -239,7 +250,7 @@ private fun Hero(plan: BoardPlan, line: String) {
                 "$value",
                 style = MonoStyle.hero.copy(
                     color = color,
-                    shadow = Shadow(BB.amber.copy(alpha = 0.35f * glow), blurRadius = 60f),
+                    shadow = Shadow(BB.blueGlow.copy(alpha = BB.blueGlow.alpha * glow), blurRadius = 60f),
                 ),
             )
         }
@@ -277,7 +288,7 @@ private fun SummaryRow(matched: Int, waiting: Int, more: Int, expanded: Boolean,
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
-            "$matched matched · $waiting waiting if power goes out",
+            "$matched confirmed · $waiting waiting if power goes out",
             style = MaterialTheme.typography.bodySmall,
             color = BB.textDim,
             textAlign = TextAlign.Center,
@@ -335,7 +346,7 @@ private fun Waiting(state: UiState, modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${firstName(h, need.householdId)} · ${typeLabel(need.needType)}",
+                                linkedNames("${firstName(h, need.householdId)} · ${typeLabel(need.needType)}", h),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(

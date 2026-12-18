@@ -6,10 +6,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The API key lives only in local.properties (git-ignored). Never commit it.
+// Local credentials are for the hackathon debug build only.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
+}
+val debugKey = localProps.getProperty("ANTHROPIC_API_KEY").orEmpty().ifBlank {
+    val file = rootProject.file(".env.local")
+    val env = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }
+    (env.getProperty("ANTHROPIC_API_KEY") ?: env.getProperty("ANTHROPIC-API-KEY")).orEmpty().trim().trim('"', '\'')
 }
 
 android {
@@ -22,11 +27,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
+        buildConfigField("String", "ANTHROPIC_API_KEY", "\"\"")
         buildConfigField("String", "ANTHROPIC_MODEL", "\"${localProps.getProperty("ANTHROPIC_MODEL", "claude-opus-5-5")}\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "ANTHROPIC_API_KEY", "\"${debugKey}\"")
+        }
         release {
             isMinifyEnabled = false
         }
@@ -59,6 +67,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.webkit:webkit:1.12.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 

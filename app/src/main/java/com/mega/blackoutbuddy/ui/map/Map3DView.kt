@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
+import com.mega.blackoutbuddy.data.Trust
 import com.mega.blackoutbuddy.ui.UiState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +36,7 @@ import org.json.JSONObject
 fun Map3DView(
     stateJson: String,
     recenterTick: Int,
+    coverPercent: Int,
     onSelect: (String) -> Unit,
     onZone: (String) -> Unit,
     onFail: (String) -> Unit,
@@ -90,29 +92,43 @@ fun Map3DView(
     LaunchedEffect(ready, stateJson) {
         if (ready) view?.evaluateJavascript("window.bb.setState(${JSONObject.quote(stateJson)})", null)
     }
+    LaunchedEffect(ready, coverPercent) {
+        if (ready) view?.evaluateJavascript("window.bb.cover($coverPercent)", null)
+    }
     LaunchedEffect(recenterTick) {
         if (ready && recenterTick > 0) view?.evaluateJavascript("window.bb.recenter()", null)
     }
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
 }
 
+internal enum class MapStatus(val label: String) {
+    CRITICAL("Life-critical"), HELPER("Confirmed helper"), LEAD("Lead · not promised"),
+    UNCLEAR("Unclear offer"), PENDING("Eva must confirm"), NEED("Needs help"), NONE("")
+}
+
+internal fun UiState.mapStatus(id: String): MapStatus {
+    val requests = cards.filter { it.need.householdId == id }
+    val offers = cards.filter { it.resource?.householdId == id }
+    return when {
+        requests.any { it.lifeCritical && !it.evaConfirmed } -> MapStatus.CRITICAL
+        offers.any { !it.needsEva } -> MapStatus.HELPER
+        offers.any { it.resource?.confirmed == false } -> MapStatus.LEAD
+        offers.any { it.match.trust == Trust.UNCLEAR } -> MapStatus.UNCLEAR
+        offers.isNotEmpty() -> MapStatus.PENDING
+        requests.isNotEmpty() -> MapStatus.NEED
+        else -> MapStatus.NONE
+    }
+}
+
 /** Read-only view of the board for the map: zone power and a status per household. */
 fun map3dState(state: UiState, reducedMotion: Boolean): String {
-    val critical = state.cards.filter { it.lifeCritical && !it.evaConfirmed }.map { it.need.householdId }.toSet()
-    val helpers = state.cards.mapNotNull { it.resource?.householdId }.toSet()
-    val needing = state.cards.map { it.need.householdId }.toSet()
     val zones = JSONArray()
     state.ds.zones.forEach { z ->
         zones.put(JSONObject().put("zone", z.zone).put("streets", z.streets).put("on", z.hasPower))
     }
     val hs = JSONArray()
     state.ds.households.forEach { h ->
-        val status = when (h.householdId) {
-            in critical -> "critical"
-            in helpers -> "helper"
-            in needing -> "need"
-            else -> "none"
-        }
+        val status = state.mapStatus(h.householdId).name.lowercase()
         hs.put(JSONObject().put("id", h.householdId).put("address", h.address).put("zone", h.zone).put("status", status))
     }
     return JSONObject().put("zones", zones).put("households", hs).put("reducedMotion", reducedMotion).toString()

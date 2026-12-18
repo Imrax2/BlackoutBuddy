@@ -39,7 +39,7 @@ class AnthropicClient(private val apiKey: String, private val model: String) {
         val req = Request.Builder()
             .url("https://api.anthropic.com/v1/messages")
             .header("x-api-key", apiKey)
-            .header("anthropic-version", "2026-10-21")
+            .header("anthropic-version", "2023-06-01")
             .header("anthropic-beta", "server-side-fallback-2026-07-01")
             .header("content-type", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType()))

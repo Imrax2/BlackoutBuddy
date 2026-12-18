@@ -24,6 +24,8 @@ data class Fit(
     val note: String?,
     val cited: List<String>,
     val daysOfCover: Int?,
+    val overload: Boolean = false,
+    val demandKnown: Boolean = true,
 )
 
 data class Counts(val active: Int, val matched: Int, val needEva: Int)
@@ -82,71 +84,12 @@ object MatchEngine {
     // ---------- Rules 5 + 6: capacity and fit ----------
 
     private val VAGUE = listOf("ask first", "a few", "maybe", "not sure", "unknown")
-    private val WATTS = Regex("""(\d+)\s*W\b""")
-    private val PER_DAY = Regex("""(\d+)\s*(?:l|litres?|liters?)\s*(?:a|per|/)\s*day""", RegexOption.IGNORE_CASE)
-    private val LITRES = Regex("""(\d+)\s*(?:l|litres?|liters?)\b""", RegexOption.IGNORE_CASE)
-    private val MEALS = Regex("""meals\s+for\s+(\d+)""", RegexOption.IGNORE_CASE)
-    private val DEVICES_NEED = Regex("""(\d+)\s*(?:phones?|devices?)\b""", RegexOption.IGNORE_CASE)
-    private val DEVICES_RES = Regex("""(\d+)\s*(?:sockets?|phones?|devices?|plugs?)\b""", RegexOption.IGNORE_CASE)
-    private val PEOPLE = Regex("""(\d+)\s*(?:people|persons?)\b""", RegexOption.IGNORE_CASE)
-    private val PARTIAL = listOf("shelf", "shelves", "half", "part of", "some space", "corner")
-
     fun isVagueCapacity(capacity: String): Boolean {
         val c = capacity.trim().lowercase()
         return c.isEmpty() || c.none { it.isDigit() } || VAGUE.any { c.contains(it) }
     }
 
-    fun assessFit(need: Need, r: Resource): Fit {
-        val cap = r.capacity
-        val cited = mutableListOf(Cite.resource(r, ResourceCols.CAPACITY))
-        if (isVagueCapacity(cap)) return Fit(false, false, null, cited, null)
-
-        val needCite = Cite.need(need, NeedCols.DETAILS)
-        var mayNotFit = false
-        var note: String? = null
-        var days: Int? = null
-
-        fun compare(needRe: Regex, resRe: Regex, unit: String) {
-            val n = needRe.find(need.details)?.groupValues?.get(1)?.toIntOrNull() ?: return
-            val c = resRe.find(cap)?.groupValues?.get(1)?.toIntOrNull() ?: return
-            cited += needCite
-            if (n > c) { mayNotFit = true; note = "needs $n $unit, offer covers $c" }
-        }
-
-        // Watts: "300 W" vs "up to 500 W"
-        val needW = WATTS.find(need.details)?.groupValues?.get(1)?.toIntOrNull()
-        val resW = WATTS.find(cap)?.groupValues?.get(1)?.toIntOrNull()
-        if (needW != null && resW != null) {
-            cited += needCite
-            note = "needs $needW W, offer is up to $resW W"
-            if (needW > resW) mayNotFit = true
-        }
-
-        // Water: litres per day vs total litres -> days of cover
-        val perDay = PER_DAY.find(need.details)?.groupValues?.get(1)?.toIntOrNull()
-        val total = LITRES.find(cap)?.groupValues?.get(1)?.toIntOrNull()
-        if (perDay != null && perDay > 0 && total != null) {
-            cited += needCite
-            days = total / perDay
-            note = "$total litres at $perDay a day = $days ${if (days == 1) "day" else "days"} of cover"
-            if (days < 1) mayNotFit = true
-        }
-
-        compare(DEVICES_NEED, DEVICES_RES, "devices")
-        compare(PEOPLE, PEOPLE, "people")
-        compare(MEALS, MEALS, "meals")
-
-        // "A full chest freezer" vs "Two empty shelves"
-        val resText = "$cap ${r.notes}".lowercase()
-        if (need.details.lowercase().contains("full") && PARTIAL.any { resText.contains(it) }) {
-            mayNotFit = true
-            cited += needCite
-            if (r.notes.isNotBlank()) cited += Cite.resource(r, ResourceCols.NOTES)
-            note = "\"${need.details}\" may not fit in what is offered"
-        }
-
-        return Fit(true, mayNotFit, note, cited.distinct(), days)
-    }
+    fun assessFit(need: Need, r: Resource): Fit = Capacity.assess(need, r)
 
     // ---------- Rules 3, 4, 7, 8, 10: one need ----------
 
@@ -170,7 +113,15 @@ object MatchEngine {
             .thenByDescending { it.until }
             .thenBy { it.r.resourceId }
 
+    /** A freshly posted or edited request competes for the same stock as the rest of the board. */
     fun matchNeed(need: Need, ds: Dataset, now: LocalDateTime): Match {
+        val updated = ds.copy(needs = ds.needs.filterNot { it.needId == need.needId } + need)
+        return run(updated, now).matches.firstOrNull { it.needId == need.needId }
+            ?: Match(need.needId, null, Trust.NO_MATCH, "Waiting for activation.",
+                listOf(Cite.need(need, NeedCols.ACTIVE_WHEN)), emptyList())
+    }
+
+    private fun assign(need: Need, ds: Dataset, now: LocalDateTime, stock: Capacity.Reservations): Match {
         val needHouse = ds.householdOf(need)
         val typeCite = Cite.need(need, NeedCols.NEED_TYPE)
         val lcCite = if (need.lifeCritical) listOf(Cite.need(need, NeedCols.LIFE_CRITICAL)) else emptyList()
@@ -191,38 +142,57 @@ object MatchEngine {
         val checks = sameType.map { it to works(it, ds, now) }
         val working = checks.filter { it.second.works != Works.NO }
         if (working.isEmpty()) {
-            val why = checks.joinToString("; ") { (r, w) -> "${r.resourceId} ${ownerName(r, ds)}: ${w.phrase}" }
+            val why = checks.first().second.phrase.replaceFirstChar { it.uppercase() }
             return Match(
                 needId = need.needId, resourceId = null, trust = Trust.NO_MATCH,
-                reason = "No ${need.needType} offer works right now ($why).",
-                citedFields = (listOf(typeCite) + lcCite + checks.flatMap { it.second.cited }).distinct(),
+                reason = "$why. Eva needs to find another way to help ${MatchWords.name(needHouse, "this neighbour")}.",
+                citedFields = (listOfNotNull(typeCite, needHouse?.let { Cite.household(it, HouseholdCols.NAME) }) + lcCite + checks.flatMap { it.second.cited }).distinct(),
                 warnings = if (need.lifeCritical) listOf("life-critical: Eva must find help") else emptyList(),
             )
         }
 
-        val candidates = working.map { (r, w) ->
+        val assessed = working.map { (r, w) ->
             val rz = ds.householdOf(r)?.zone
             Candidate(
                 r = r,
                 work = w,
-                fit = assessFit(need, r),
+                fit = stock.check(need, r),
                 sameZone = rz != null && rz == needHouse?.zone,
                 until = Times.parse(r.availableUntil) ?: LocalDateTime.MAX,
             )
-        }.sortedWith(rank)
+        }
+        val rejected = assessed.filter { it.fit.overload }
+        val candidates = assessed.filterNot { it.fit.overload }.sortedWith(rank)
+        val rejections = rejected.map { "${it.r.resourceId} is too small: ${it.fit.note}" }
+        val rejectionEvidence = rejected.flatMap { it.fit.cited }
+        if (candidates.isEmpty()) {
+            val shortage = rejected.first().fit.note.orEmpty()
+            val explanation = if (shortage.startsWith("no ")) "There are $shortage on this offer."
+                else "${MatchWords.name(needHouse, "Your neighbour")} ${shortage.replace(", only ", ", but only ").replace(" left", " remain")}."
+            return Match(
+                needId = need.needId, resourceId = null, trust = Trust.NO_MATCH,
+                reason = "$explanation Eva needs to find another option.",
+                citedFields = (listOfNotNull(typeCite, needHouse?.let { Cite.household(it, HouseholdCols.NAME) }) + lcCite + rejectionEvidence).distinct(),
+                warnings = listOf("may not fit") + rejections +
+                    if (need.lifeCritical) listOf("life-critical: Eva must find help") else emptyList(),
+            )
+        }
         val best = candidates.first()
         val r = best.r
+        stock.allocate(r, need, best.fit)
 
-        val warnings = mutableListOf<String>()
+        val warnings = rejections.toMutableList()
         var trust = when {
             !r.confirmed -> Trust.LEAD
-            best.work.works == Works.UNKNOWN || !best.fit.capacityKnown || best.fit.mayNotFit -> Trust.UNCLEAR
+            best.work.works == Works.UNKNOWN || !best.fit.capacityKnown || !best.fit.demandKnown || best.fit.mayNotFit -> Trust.UNCLEAR
             else -> Trust.CONFIRMED
         }
         if (!r.confirmed) warnings += "not confirmed: a lead, not a promise"
         if (best.work.works == Works.UNKNOWN) warnings += "power unclear: ${best.work.phrase}"
         if (!best.fit.capacityKnown) warnings += "capacity unknown"
+        if (!best.fit.demandKnown) warnings += "Requested amount unclear. Ask for a number and unit."
         if (best.fit.mayNotFit) warnings += "may not fit"
+        val uncertain = trust == Trust.UNCLEAR
         if (need.lifeCritical) trust = Trust.EVA_MUST_CONFIRM
 
         val confirmCite = if (r.confirmed) {
@@ -232,21 +202,10 @@ object MatchEngine {
             )
         } else listOf(Cite.resource(r, ResourceCols.CONFIRMED))
 
-        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite).distinct()
+        val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite + rejectionEvidence +
+            MatchWords.evidence(need, r, ds)).distinct()
 
-        val owner = ds.householdOf(r)
-        val who = owner?.let { "${it.name}, ${it.address}," } ?: "${r.resourceId}"
-        val capText = if (best.fit.capacityKnown) r.capacity else "capacity unknown"
-        val confirmText = if (r.confirmed) {
-            if (r.confirmedBy.isNotBlank()) "confirmed by ${r.confirmedBy}" else "confirmed"
-        } else "not confirmed yet, so it is a lead, not a promise"
-        val parts = listOfNotNull(
-            "$who offers ${need.needType} ($capText)",
-            best.work.phrase,
-            best.fit.note,
-            confirmText,
-        )
-        val reason = parts.joinToString("; ") + "."
+        val reason = MatchWords.offer(need, r, ds, uncertain)
 
         return Match(
             needId = need.needId,
@@ -305,8 +264,7 @@ object MatchEngine {
             needId = need.needId,
             resourceId = null,
             trust = if (need.lifeCritical) Trust.EVA_MUST_CONFIRM else Trust.UNCLEAR,
-            reason = "Same address and a similar name as ${o?.name ?: original.householdId} (${original.householdId}), " +
-                "who already asked for ${original.needType} in ${original.needId}; not counted twice until Eva checks.",
+            reason = "This looks like a request from the same home. Eva can check whether it’s been counted twice.",
             citedFields = cited,
             warnings = listOf("possible duplicate of ${original.householdId}"),
             duplicateOf = original.needId,
@@ -315,38 +273,59 @@ object MatchEngine {
 
     // ---------- Whole board ----------
 
+    fun activatedAt(need: Need, ds: Dataset): LocalDateTime? =
+        if (need.activeWhen.trim().equals("if power goes out", true)) {
+            ds.zoneOf(ds.householdOf(need))?.offSince?.let(Times::parse)
+        } else Times.parse(need.reportedAt)
+
+    fun age(need: Need, ds: Dataset, now: LocalDateTime): String =
+        activatedAt(need, ds)?.let { Times.since(Times.format(it), now) } ?: "unknown"
+
     fun run(ds: Dataset, now: LocalDateTime): BoardResult {
         val dupHouse = duplicateHouseholds(ds)
         val active = ds.needs.filter { isActive(it, ds) }
         val waiting = ds.needs.filterNot { isActive(it, ds) }.sortedBy { it.needId }
 
-        val matches = active.map { need ->
+        val stock = Capacity.Reservations()
+        val priority = compareByDescending<Need> { it.lifeCritical }
+            .thenBy { activatedAt(it, ds) ?: LocalDateTime.MAX }
+            .thenBy { it.needId }
+        val matches = active.sortedWith(priority).map { need ->
             val origHouse = dupHouse[need.householdId]
             val origNeed = origHouse?.let { oh ->
                 active.firstOrNull { it.householdId == oh && it.needType.equals(need.needType, ignoreCase = true) }
             }
-            if (origNeed != null) duplicateMatch(need, origNeed, ds) else matchNeed(need, ds, now)
+            if (origNeed != null) duplicateMatch(need, origNeed, ds) else assign(need, ds, now, stock)
+        }.map { match ->
+            // Recalculate after allocation so earlier households see the same shared supply.
+            val resource = ds.resourceById[match.resourceId] ?: return@map match
+            val (cover, evidence) = stock.water(resource, ds.needById.getValue(match.needId)) ?: return@map match
+            match.copy(
+                reason = "${match.reason.substringBefore(".")}. That gives ${cover.duration} of cover at ${cover.litresPerDay} litres a day.",
+                citedFields = (match.citedFields + evidence).distinct(),
+                water = cover,
+            )
         }
 
         val sorted = matches.sortedWith(
             compareBy<Match>(
                 { sortGroup(it, ds) },
-                { Times.parse(ds.needById[it.needId]?.reportedAt.orEmpty()) ?: LocalDateTime.MAX },
+                { activatedAt(ds.needById.getValue(it.needId), ds) ?: LocalDateTime.MAX },
                 { it.needId },
             )
         )
         return BoardResult(sorted, waiting, counts(sorted))
     }
 
+    fun covered(match: Match, evaConfirmed: Boolean): Boolean =
+        match.resourceId != null && (match.trust == Trust.CONFIRMED || evaConfirmed)
+
     fun counts(matches: List<Match>, evaConfirmed: Set<String> = emptySet()): Counts {
         val real = matches.filter { it.duplicateOf == null }
         return Counts(
             active = real.size,
-            matched = real.count { it.resourceId != null && it.trust != Trust.LEAD },
-            needEva = matches.count {
-                it.needId !in evaConfirmed &&
-                    it.trust in setOf(Trust.EVA_MUST_CONFIRM, Trust.UNCLEAR, Trust.NO_MATCH, Trust.LEAD)
-            },
+            matched = real.count { covered(it, it.needId in evaConfirmed) },
+            needEva = matches.count { !covered(it, it.needId in evaConfirmed) },
         )
     }
 
@@ -360,7 +339,4 @@ object MatchEngine {
             Trust.CONFIRMED -> 4
         }
     }
-
-    private fun ownerName(r: Resource, ds: Dataset) = ds.householdOf(r)?.name ?: r.householdId
-
 }

@@ -74,8 +74,8 @@ fun SurfaceCard(
 }
 
 /**
- * Labelled card inside a sheet ("Needs" / "Can help"). [lit] adds the amber inner border
- * and a soft amber glow: the thing that has power or help.
+ * Labelled card inside a sheet ("Needs" / "Can help"). [lit] adds the blue inner border
+ * and a soft blue glow: the thing that has power or help.
  */
 @Composable
 fun InfoBlock(
@@ -87,14 +87,14 @@ fun InfoBlock(
 ) {
     val shape = RoundedCornerShape(Radius.card)
     val borderColor = when {
-        lit -> BB.amber.copy(alpha = 0.45f)
+        lit -> BB.blue.copy(alpha = 0.45f)
         accent != null -> accent.copy(alpha = 0.5f)
         else -> Color.Transparent
     }
     Column(
         modifier
             .fillMaxWidth()
-            .then(if (lit) Modifier.glow(BB.amber.copy(alpha = 0.12f), 28.dp, Radius.card) else Modifier)
+            .then(if (lit) Modifier.glow(BB.blueGlow, 28.dp, Radius.card) else Modifier)
             .clip(shape)
             .background(BB.surface)
             .border(1.dp, borderColor, shape)
@@ -162,7 +162,7 @@ fun WarningTriangle(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Stat tile: mono 30sp number, 13sp dim label. Amber number only for "need Eva". */
+/** Stat tile: mono 30sp number, 13sp dim label. Blue number only for "need Eva". */
 @Composable
 fun StatTile(
     value: Int,
@@ -191,12 +191,12 @@ fun StatTile(
     }
 }
 
-/** Selectable pill chip. Amber when selected. */
+/** Selectable pill chip. Blue when selected. */
 @Composable
 fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) BB.amberTint else BB.surface, Motion.default(), label = "chipBg")
-    val fg by animateColorAsState(if (selected) BB.amber else BB.text, Motion.default(), label = "chipFg")
+    val bg by animateColorAsState(if (selected) BB.blueTint else BB.surface, Motion.default(), label = "chipBg")
+    val fg by animateColorAsState(if (selected) BB.blue else BB.text, Motion.default(), label = "chipFg")
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
@@ -206,19 +206,19 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .background(bg)
-            .border(1.dp, if (selected) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
+            .border(1.dp, if (selected) BB.blue.copy(alpha = 0.6f) else BB.line, CircleShape)
             .clickable(interaction, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
     )
 }
 
-/** Small amber text button ("Undo", "Copy text", "Now"). 48dp tall touch target. */
+/** Small blue text button ("Undo", "Copy text", "Now"). 48dp tall touch target. */
 @Composable
 fun TextAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
-        color = BB.amber,
+        color = BB.blue,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
@@ -227,7 +227,7 @@ fun TextAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit
     )
 }
 
-/** The one amber action on a screen. Full width, 56dp (pass 60 for "Send to Eva"). */
+/** The one blue action on a screen. Full width, 56dp (pass 60 for "Send to Eva"). */
 @Composable
 fun PrimaryButton(
     label: String,
@@ -237,17 +237,17 @@ fun PrimaryButton(
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (enabled) BB.amber else BB.surfaceHigh, Motion.default(), label = "primaryBg")
+    val bg by animateColorAsState(if (enabled) BB.blue else BB.surfaceHigh, Motion.default(), label = "primaryBg")
     Text(
         label,
         style = MaterialTheme.typography.labelLarge.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
-        color = if (enabled) Color.Black else BB.textDim,
+        color = if (enabled) BB.onBlue else BB.textDim,
         textAlign = TextAlign.Center,
         modifier = modifier
             .pressScale(interaction)
             .fillMaxWidth()
             .defaultMinSize(minHeight = height)
-            .then(if (enabled) Modifier.glow(BB.amber.copy(alpha = 0.18f), 18.dp, height / 2) else Modifier)
+            .then(if (enabled) Modifier.glow(BB.blueGlow, 18.dp, height / 2) else Modifier)
             .clip(CircleShape)
             .background(bg)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -255,7 +255,7 @@ fun PrimaryButton(
     )
 }
 
-/** Secondary button: #151515, 1dp #333, 56dp. Never amber, so it can sit next to the primary. */
+/** Secondary button: #151515, 1dp #333, 56dp. Never blue, so it can sit next to the primary. */
 @Composable
 fun SecondaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
@@ -307,18 +307,18 @@ fun RoundButton(
 fun TextSizeButton(modifier: Modifier = Modifier) {
     val scale = com.mega.blackoutbuddy.ui.theme.LocalTextScale.current
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (scale.isLarge) BB.amberTint else BB.surfaceButton, Motion.default(), label = "aaBg")
+    val bg by animateColorAsState(if (scale.isLarge) BB.blueTint else BB.surfaceButton, Motion.default(), label = "aaBg")
     Text(
         "Aa",
         style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-        color = if (scale.isLarge) BB.amber else BB.text,
+        color = if (scale.isLarge) BB.blue else BB.text,
         textAlign = TextAlign.Center,
         modifier = modifier
             .pressScale(interaction)
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .background(bg)
-            .border(1.dp, if (scale.isLarge) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
+            .border(1.dp, if (scale.isLarge) BB.blue.copy(alpha = 0.6f) else BB.line, CircleShape)
             .clickable(interaction, indication = null, role = Role.Switch, onClickLabel = if (scale.isLarge) "Normal text size" else "Larger text") { scale.toggle() }
             .semantics { contentDescription = if (scale.isLarge) "Larger text, on" else "Larger text, off" }
             .padding(horizontal = 16.dp, vertical = 13.dp),

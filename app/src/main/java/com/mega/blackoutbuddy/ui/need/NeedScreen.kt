@@ -1,5 +1,4 @@
 package com.mega.blackoutbuddy.ui.need
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -13,8 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +31,19 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.mega.blackoutbuddy.ai.IntakeReview
+import com.mega.blackoutbuddy.ui.components.HouseLinks
+import com.mega.blackoutbuddy.ui.components.linkedNames
+import com.mega.blackoutbuddy.ui.components.EvidenceChip
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mega.blackoutbuddy.ui.detail.MatchDetail
+import com.mega.blackoutbuddy.ui.components.SecondaryButton
+import com.mega.blackoutbuddy.ui.components.WarningRow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +62,6 @@ import com.mega.blackoutbuddy.ui.CardUi
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.PrimaryButton
-import com.mega.blackoutbuddy.ui.components.SelectChip
 import com.mega.blackoutbuddy.ui.components.SurfaceCard
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.components.pressScale
@@ -87,7 +93,8 @@ private fun tileLabel(type: String): String = when (type) {
 }
 
 @Composable
-fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit) {
+fun NeedScreen(state: UiState, vm: MainViewModel) {
+    var reading by rememberSaveable { mutableStateOf<String?>(null) }
     val households = state.ds.households.filter { it.kind != "place" }
     var who by rememberSaveable { mutableStateOf("H-115") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
@@ -95,14 +102,42 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
     var critical by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var posted by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf<IntakeReview?>(null) }
+    var pending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val online = state.online && vm.intakeConfigured
+    val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val me = state.ds.householdById[who]
+
+    fun editText(text: String) {
+        pending = false
+        failed = false
+        if (review != null) {
+            type = null
+            critical = null
+            review = null
+        }
+        posted = null
+        details = text
+    }
+
+    // Changing the message, household, connectivity or manual choices cancels stale requests.
+    LaunchedEffect(pending, details, who, online) {
+        if (!pending) return@LaunchedEffect
+        val result = if (online) vm.understand(details) else null
+        pending = false
+        failed = result == null
+        review = result
+        type = result?.needType
+        critical = result?.treatAsCritical
+    }
 
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
+            .verticalScroll(scroll)
             .navigationBarsPadding()
             .imePadding()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -124,7 +159,7 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
                     households.forEach { h ->
                         DropdownMenuItem(
                             text = { Text("${h.name} · ${h.address}") },
-                            onClick = { who = h.householdId; menu = false },
+                            onClick = { pending = false; posted = null; who = h.householdId; menu = false },
                         )
                     }
                 }
@@ -133,11 +168,67 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
         }
 
         Spacer(Modifier.height(12.dp))
+        val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
+        LaunchedEffect(card?.need?.needId) {
+            if (card != null && details.isEmpty()) scroll.scrollTo(0)
+        }
+        HouseLinks(state, who, onOpenMatch = { reading = it }) {
+            AnimatedContent(
+                targetState = card,
+                transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
+                contentKey = { it?.need?.needId },
+                label = "result",
+            ) { c -> if (c != null) ResultCard(c) { reading = c.need.needId } }
+            state.cards.firstOrNull { it.need.needId == reading }?.let { selected ->
+                Dialog(onDismissRequest = { reading = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    MatchDetail(selected, state, state.ai[selected.need.needId], onClose = { reading = null },
+                        onConfirm = {}, onUndo = {}, resident = true)
+                }
+            }
+        }
+        if (card != null) Spacer(Modifier.height(20.dp))
         Text("What do you need?", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = details,
+            onValueChange = ::editText,
+            placeholder = { Text("Tell us what you need, in your own words", color = BB.textDim) },
+            textStyle = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            maxLines = 8,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = BB.blue,
+                unfocusedBorderColor = BB.line,
+                focusedContainerColor = BB.surface,
+                unfocusedContainerColor = BB.surface,
+                cursorColor = BB.blue,
+            ),
+        )
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            SpeechInput(
+                onText = { editText(listOf(details.trimEnd(), it).filter(String::isNotBlank).joinToString(" ")) },
+                onMessage = vm::showToast,
+            )
+        }
+        if (!online || failed) WarningRow("AI offline, pick the type yourself")
+        if (online) {
+            SecondaryButton(
+                if (pending) "Reading…" else "Understand",
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                enabled = !pending && details.isNotBlank(),
+            ) {
+                focus.clearFocus()
+                pending = true
+            }
+        }
+        review?.let { IntakeCard(it, type, critical) }
+        Spacer(Modifier.height(12.dp))
         ResourceTypes.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                pair.forEach { t -> NeedTile(t, tileLabel(t), t == type, Modifier.weight(1f)) { type = t } }
+                pair.forEach { t -> NeedTile(t, tileLabel(t), t == type, Modifier.weight(1f)) { pending = false; type = t } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -146,8 +237,8 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
         Text("Is someone's health at risk?", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChoicePill("Yes", critical == true, danger = true, modifier = Modifier.weight(1f)) { critical = true }
-            ChoicePill("No", critical == false, danger = false, modifier = Modifier.weight(1f)) { critical = false }
+            ChoicePill("Yes", critical == true, danger = true, modifier = Modifier.weight(1f)) { pending = false; critical = true }
+            ChoicePill("No", critical == false, danger = false, modifier = Modifier.weight(1f)) { pending = false; critical = false }
         }
         if (critical == true) {
             Text(
@@ -158,31 +249,13 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             )
         }
 
-        Spacer(Modifier.height(18.dp))
-        Text("Anything Eva should know", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = details,
-            onValueChange = { details = it },
-            placeholder = { Text("e.g. Insulin pens, 3 boxes", color = BB.textDim) },
-            textStyle = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BB.amber,
-                unfocusedBorderColor = BB.line,
-                focusedContainerColor = BB.surface,
-                unfocusedContainerColor = BB.surface,
-                cursorColor = BB.amber,
-            ),
-        )
-
         Spacer(Modifier.height(22.dp))
-        val canSubmit = type != null && details.isNotBlank() && critical != null
-        PrimaryButton("Send to Eva", enabled = canSubmit, height = 60.dp) {
+        val canSubmit = !pending && type != null && details.isNotBlank() && critical != null
+        PrimaryButton("Submit", enabled = canSubmit, height = 60.dp) {
             focus.clearFocus()
             posted = vm.postNeed(who, type!!, details, critical == true)
+            review = null
+            failed = false
             details = ""
             critical = null
             type = null
@@ -195,33 +268,53 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-
-        Spacer(Modifier.height(20.dp))
-        val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
-        AnimatedContent(
-            targetState = card,
-            transitionSpec = { (fadeIn(Motion.default()) + slideInVertically(Motion.default()) { it / 6 }) togetherWith fadeOut(Motion.default()) },
-            contentKey = { it?.need?.needId },
-            label = "result",
-        ) { c -> if (c != null) ResultCard(c) { onOpenMatch(c.need.needId) } }
     }
 }
 
-/** NeedTile: 84dp, radius 20, icon top-left, 16sp 700 label bottom. Selected = 2dp amber border, #1E1206, faint glow. */
+@Composable
+private fun IntakeCard(review: IntakeReview, type: String?, critical: Boolean?) {
+    SurfaceCard {
+        Text("Check your request", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(10.dp))
+        Text("Need · ${type?.let(::tileLabel) ?: "Unclear"}", style = MaterialTheme.typography.bodyLarge)
+        if (type == review.needType) review.typeQuote?.let { EvidenceChip("from: '$it'") }
+        else Text("Chosen by you", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Spacer(Modifier.height(10.dp))
+        val safety = when {
+            critical == false -> "No"
+            review.lifeCritical == null -> "Unclear · treated as yes until Eva checks"
+            else -> "Yes"
+        }
+        Text("Life-critical · $safety", style = MaterialTheme.typography.bodyLarge)
+        if (critical == review.lifeCritical) review.riskQuote?.let { EvidenceChip("from: '$it'") }
+        else if (critical != review.treatAsCritical) Text("Chosen by you", style = MaterialTheme.typography.bodySmall, color = BB.textDim)
+        Spacer(Modifier.height(10.dp))
+        Text("Details", style = MaterialTheme.typography.bodyLarge)
+        EvidenceChip("from: '${review.details}'")
+        review.question?.let {
+            Text(
+                it, style = MaterialTheme.typography.bodyLarge, color = BB.blue,
+                modifier = Modifier.padding(top = 12.dp).background(BB.blueTint, RoundedCornerShape(16.dp)).padding(14.dp),
+            )
+        }
+    }
+}
+
+/** NeedTile: 84dp, radius 20, icon top-left, 16sp 700 label bottom. Selected = 2dp blue border, blue tint, faint glow. */
 @Composable
 private fun NeedTile(type: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
-    val bg by animateColorAsState(if (selected) BB.amberDeep else BB.surface, Motion.default(), label = "tileBg")
-    val iconColor by animateColorAsState(if (selected) BB.amber else BB.textDim, Motion.default(), label = "tileIcon")
+    val bg by animateColorAsState(if (selected) BB.blueTint else BB.surface, Motion.default(), label = "tileBg")
+    val iconColor by animateColorAsState(if (selected) BB.blue else BB.textDim, Motion.default(), label = "tileIcon")
     Column(
         modifier
             .pressScale(interaction)
             .defaultMinSize(minHeight = 84.dp)
-            .then(if (selected) Modifier.glow(BB.amber.copy(alpha = 0.18f), 22.dp, 20.dp) else Modifier)
+            .then(if (selected) Modifier.glow(BB.blueGlow, 22.dp, 20.dp) else Modifier)
             .clip(shape)
             .background(bg)
-            .border(if (selected) 2.dp else 1.dp, if (selected) BB.amber else BB.sheetLine, shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) BB.blue else BB.sheetLine, shape)
             .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -239,7 +332,7 @@ private fun ChoicePill(label: String, selected: Boolean, danger: Boolean, modifi
     val bg by animateColorAsState(
         when {
             selected && danger -> Color(0xFF2A1213)
-            selected -> BB.amberTint
+            selected -> BB.blueTint
             else -> BB.surface
         },
         Motion.default(),
@@ -247,7 +340,7 @@ private fun ChoicePill(label: String, selected: Boolean, danger: Boolean, modifi
     )
     val (border, text) = when {
         selected && danger -> BB.critical to BB.criticalText
-        selected -> BB.amber to BB.amber
+        selected -> BB.blue to BB.blue
         else -> BB.line to BB.text
     }
     Text(
@@ -280,7 +373,7 @@ private fun headline(c: CardUi): String {
 @Composable
 private fun ResultCard(c: CardUi, onOpen: () -> Unit) {
     SurfaceCard(onClick = onOpen) {
-        Text(headline(c), style = MaterialTheme.typography.titleMedium)
+        Text(linkedNames(headline(c), c.owner), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         val sub = when {
             c.match.trust == Trust.CONFIRMED -> c.match.reason
@@ -292,6 +385,6 @@ private fun ResultCard(c: CardUi, onOpen: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         TrustBadge(c.match.trust, c.lifeCritical, c.evaConfirmed)
         Spacer(Modifier.height(8.dp))
-        Text("See details", style = MaterialTheme.typography.labelLarge, color = BB.amber)
+        Text("See details", style = MaterialTheme.typography.labelLarge, color = BB.blue)
     }
 }

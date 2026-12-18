@@ -9,6 +9,15 @@ import java.time.LocalDateTime
 
 /** Prefilled SMS text from real fields only. The app never sends it. */
 object SmsDraft {
+    /** Ask the offer owner about their offer without disclosing a neighbour's medical details. */
+    fun forHelper(owner: Household, resource: Resource, evaConfirmed: Boolean): String {
+        val greeting = if (owner.kind == "place") "Hello" else "Hi ${owner.name.substringBefore(" ")}"
+        val intro = "$greeting, this is Eva from Linden Hill."
+        if (evaConfirmed) return "$intro Thanks for confirming your help with ${resource.resourceType}. Please tell me if anything changes."
+        val capacity = resource.capacity.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        return "$intro Can you still help with ${resource.resourceType}$capacity? Please let me know before anyone heads over."
+    }
+
     fun forNeed(
         need: Need,
         household: Household?,

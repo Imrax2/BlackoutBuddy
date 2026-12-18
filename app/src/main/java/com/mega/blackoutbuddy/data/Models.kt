@@ -1,5 +1,6 @@
 package com.mega.blackoutbuddy.data
 
+import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -119,6 +120,14 @@ object Cite {
 
 enum class Trust { CONFIRMED, LEAD, UNCLEAR, EVA_MUST_CONFIRM, NO_MATCH }
 
+data class WaterCoverage(val litres: BigDecimal, val litresPerDay: BigDecimal) {
+    val days = litres.divideToIntegralValue(litresPerDay).toBigInteger()
+    val duration get() = "$days ${if (days == java.math.BigInteger.ONE) "day" else "days"}"
+    val summary get() = "$litres litres at $litresPerDay a day = $duration of cover"
+    fun runsOutBefore(minutes: Long) =
+        litres * BigDecimal(1440) < litresPerDay * BigDecimal.valueOf(minutes)
+}
+
 data class Match(
     val needId: String,
     val resourceId: String?,
@@ -130,6 +139,7 @@ data class Match(
     val alternatives: List<String> = emptyList(),
     /** Set when this need looks like a duplicate of another need (not counted twice). */
     val duplicateOf: String? = null,
+    val water: WaterCoverage? = null,
 )
 
 data class Dataset(

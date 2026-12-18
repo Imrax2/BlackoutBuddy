@@ -2,13 +2,14 @@
 // Kotlin pushes state with window.bb.setState(json); taps go back through
 // Android.onSelect(householdId) and Android.onZone(zoneId).
 // World axes: x = east, z = south, y = up, in metres (placement.json from place_on_osm.py).
+import { bindMapTaps, removeMissingHouses } from "./interactions.js";
 import * as THREE from "three";
 import { OrbitControls } from "./lib/OrbitControls.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 
 const C = {
   ground: "#050505", road: "#161616", noPower: "#2A2A2A", building: "#1A1A1A",
-  amber: "#FF9230", critical: "#E5484D",
+  blue: "#4C8DF6", critical: "#E5484D",
 };
 const ROAD_W = { primary: 13, secondary: 12, tertiary: 11, residential: 9, unclassified: 8, living_street: 7 };
 const MARGIN = 300;
@@ -20,6 +21,13 @@ window.addEventListener("unhandledrejection", (e) => fail(e.reason));
 
 let state = { zones: [], households: [], reducedMotion: false };
 let place = null;
+let covered = 0.44;
+function frameMap() {
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  // Centre the town between the legend and the moving edge of the sheet, preserving zoom.
+  camera.setViewOffset(w, h, 0, h * (covered - 0.12) / 2, w, h);
+  camera.updateProjectionMatrix();
+}
 let scene, camera, renderer, controls, groundMesh, groundTex;
 const houseMeshes = new Map();   // buildingKey -> mesh
 const markers = [];              // { mesh, ring, kind }
@@ -114,28 +122,21 @@ function buildScene() {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
     renderer.setSize(w, h);
     camera.aspect = w / h;
-    // The ZoneSheet covers the bottom half: shift the picture up so the town sits above it.
-    camera.setViewOffset(w, h, 0, h * 0.22, w, h);
-    camera.updateProjectionMatrix();
+    frameMap();
   };
   window.addEventListener("resize", resize);
   resize();
 
-  // Tap (not drag): a household building selects it, else the nearest named street selects its zone.
-  let down = null;
-  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-  renderer.domElement.addEventListener("pointerup", (e) => {
-    if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    const quick = performance.now() - down.t < 400;
-    down = null;
-    if (moved < 10 && quick) tap(e.clientX, e.clientY);
-  });
+  bindMapTaps(renderer.domElement, tap);
 
   const clock = new THREE.Clock();
   const tick = () => {
     const t = clock.getElapsedTime();
     controls.update();
+    // Keep the town inside the clear part of the scene, even at maximum zoom-out.
+    const distance = camera.position.distanceTo(controls.target);
+    scene.fog.near = distance + 220;
+    scene.fog.far = distance + 900;
     const now = performance.now();
     for (const [mesh, f] of fades) {
       const k = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - f.start) / 570));
@@ -200,7 +201,8 @@ function segDist(px, py, [ax, ay], [bx, by]) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-const RANK = { critical: 0, helper: 1, need: 2, none: 3 };
+const RANK = { critical: 0, helper: 1, lead: 2, unclear: 3, pending: 4, need: 5, none: 6 };
+const markerColours = { critical: C.critical, helper: C.blue, lead: "#70B8FF", unclear: "#FFE629", pending: "#FFE629" };
 
 function paintHouseholds() {
   const zoneOn = new Map(state.zones.map((z) => [z.zone, z.on]));
@@ -214,6 +216,7 @@ function paintHouseholds() {
     b.units.push(h);
     byKey.set(key, b);
   }
+  removeMissingHouses(byKey, houseMeshes, fades, scene);
   // Clear old markers.
   for (const m of markers) { markerGroup.remove(m.mesh, m.ring); m.mesh.geometry.dispose(); m.mesh.material.dispose(); m.ring.geometry.dispose(); m.ring.material.dispose(); }
   markers.length = 0;
@@ -231,17 +234,19 @@ function paintHouseholds() {
     }
     const top = [...b.units].sort((x, y) => RANK[x.status] - RANK[y.status])[0];
     mesh.userData.householdId = top.id;
-    // Lit windows: households in powered zones glow amber.
+    // Lit windows: households in powered zones glow blue.
     const lit = b.units.some((u) => zoneOn.get(u.zone));
     const mat = mesh.material;
     mat.color.set(C.building);
-    mat.emissive.set(C.amber);
+    mat.emissive.set(C.blue);
     // Windows light up (or go dark) one building after another, 30 ms apart, under 600 ms each.
     fades.set(mesh, { from: mat.emissiveIntensity, to: lit ? 0.6 : 0, start: performance.now() + order++ * 30 });
 
-    if (top.status === "critical" || top.status === "helper") {
-      const colour = top.status === "critical" ? C.critical : C.amber;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: colour, transparent: true }));
+    const colour = markerColours[top.status];
+    if (colour) {
+      const geometry = top.status === "helper" || top.status === "critical"
+        ? new THREE.SphereGeometry(4.2, 20, 14) : new THREE.OctahedronGeometry(5.8);
+      const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, transparent: true }));
       m.position.set(b.p.xy[0], height + 9, b.p.xy[1]);
       m.userData.householdId = top.id;
       const ring = new THREE.Mesh(new THREE.RingGeometry(5.5, 7.5, 32), new THREE.MeshBasicMaterial({ color: colour, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
@@ -264,6 +269,7 @@ window.bb = {
     state = typeof json === "string" ? JSON.parse(json) : json;
     apply();
   },
+  cover(percent) { covered = percent / 100; if (camera) frameMap(); },
   recenter() { if (camera) recenter(); },
 };
 
