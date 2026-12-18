@@ -48,7 +48,7 @@
 
 | ID | Time | Team Member | AI Tool / Model | Purpose & Prompt Summary | Output Used | Human Verification / Edits Applied |
 |---|---|---|---|---|---|---|
-|  AI-01  | 09:13 | Rijad | Antigravity (Gemini 4 Hydrogen) | Analyzed BlackoutBuddy spec + 4 CSVs; generated Rijad's initial team/AI log and one-page business plan draft | Created blueprint for `team-log.md`, `business-plan.md` | Rijad to fill in empty spots for 1.; 2.; 3.; and 4. / Filled in empty spots until 10AM | 
+|  AI-01  | 09:13 | Rijad | Antigravity (Gemini 4 Hydrogen) | Analyzed BlackoutBuddy spec + 4 CSVs; generated Rijad's initial team/AI log and one-page business plan draft | Created blueprint for `team-log.md`, `business-plan.md` | Rijad to fill in empty spots for 1.; 2. and 3. / Filled in empty spots until 10AM | 
 |  AI-02  | 9:30 | Tarik | ChatGPT (Astra 6.3 Extra High) | Created a blueprint for the final presentation | Created initial presentation `pitch-presentation.pdf` | Tarik to fill in presentation blueprint once app is created and tests are run |
 |  AI-03  | 10:00 | Isak | Claude (Opus 5.5) | Created an initial app in Next.js | 	Wrote the Next.js app on the sample pack: CSV loader, matcher, street map, sidebar, AI explain route, guard, 22 tests | Isak to implement files from sample pack into the app |
 |  AI-04  | 10:05 | Imran | Claude (Opus 5.5) | Created Design and colour palette, started working on mobile app | Generated Design.md and Build_prompt.md | Imran to implement the design and build prompt |
