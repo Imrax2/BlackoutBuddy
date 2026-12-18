@@ -1,13 +1,21 @@
 package com.mega.blackoutbuddy
 
 import android.content.Context
+import com.mega.blackoutbuddy.data.NetworkMonitor
+import com.mega.blackoutbuddy.data.Repository
+import com.mega.blackoutbuddy.data.SampleData
 
 /** Manual singletons, no DI framework. */
 object AppGraph {
-    lateinit var appContext: Context
+    lateinit var repository: Repository
+        private set
+    lateinit var network: NetworkMonitor
         private set
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        val app = context.applicationContext
+        val ds = SampleData.load { name -> app.assets.open(name).bufferedReader().use { it.readText() } }
+        repository = Repository(ds)
+        network = NetworkMonitor(app)
     }
 }

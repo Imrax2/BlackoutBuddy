@@ -1,0 +1,144 @@
+package com.mega.blackoutbuddy.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mega.blackoutbuddy.AppGraph
+import com.mega.blackoutbuddy.data.Dataset
+import com.mega.blackoutbuddy.data.Household
+import com.mega.blackoutbuddy.data.Match
+import com.mega.blackoutbuddy.data.Need
+import com.mega.blackoutbuddy.data.Resource
+import com.mega.blackoutbuddy.data.Times
+import com.mega.blackoutbuddy.data.Trust
+import com.mega.blackoutbuddy.domain.AppClock
+import com.mega.blackoutbuddy.domain.Counts
+import com.mega.blackoutbuddy.domain.MatchEngine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDateTime
+
+data class CardUi(
+    val match: Match,
+    val need: Need,
+    val household: Household?,
+    val resource: Resource?,
+    val owner: Household?,
+    val evaConfirmed: Boolean,
+    val since: String,
+    /** True right after a recompute changed this card's resource or trust. */
+    val changed: Boolean,
+    /** True when this need had a resource before the last change and now has none. */
+    val lost: Boolean,
+) {
+    val lifeCritical: Boolean get() = need.lifeCritical
+}
+
+data class UiState(
+    val ds: Dataset,
+    val now: LocalDateTime,
+    val cards: List<CardUi>,
+    val waiting: List<Pair<Need, Household?>>,
+    val counts: Counts,
+    val statusLines: List<String>,
+    val anyDark: Boolean,
+    val online: Boolean,
+    val dataAsOf: String,
+)
+
+class MainViewModel : ViewModel() {
+
+    private val repo = AppGraph.repository
+    private val network = AppGraph.network
+
+    private val _selected = MutableStateFlow<String?>(null)
+    val selectedNeedId: StateFlow<String?> = _selected
+
+    private val _toast = MutableStateFlow<Toast?>(null)
+    val toast: StateFlow<Toast?> = _toast
+
+    private var previous: Map<String, Pair<String?, Trust>> = emptyMap()
+    private val dataAsOf = Times.hhmm(AppClock.now.value)
+
+    val state: StateFlow<UiState> = combine(
+        repo.dataset, AppClock.now, repo.evaConfirmed, network.online,
+    ) { ds, now, eva, online -> build(ds, now, eva, online) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, build(repo.dataset.value, AppClock.now.value, emptySet(), true))
+
+    private fun build(ds: Dataset, now: LocalDateTime, eva: Set<String>, online: Boolean): UiState {
+        val board = MatchEngine.run(ds, now)
+        val current = board.matches.associate { it.needId to (it.resourceId to it.trust) }
+        val prev = previous
+        previous = current
+
+        val cards = board.matches.map { m ->
+            val need = ds.needById.getValue(m.needId)
+            val res = m.resourceId?.let { ds.resourceById[it] }
+            val before = prev[m.needId]
+            CardUi(
+                match = m,
+                need = need,
+                household = ds.householdOf(need),
+                resource = res,
+                owner = res?.let { ds.householdOf(it) },
+                evaConfirmed = m.needId in eva,
+                since = Times.since(need.reportedAt, now),
+                changed = before != null && before != (m.resourceId to m.trust),
+                lost = before?.first != null && m.resourceId == null,
+            )
+        }
+        val dark = ds.zones.filter { !it.hasPower }
+        val lines = if (dark.isEmpty()) listOf("Every street has power") else dark.map { z ->
+            val since = if (z.offSince.isBlank()) "unknown" else Times.short(z.offSince, now)
+            val back = if (z.expectedBack.isBlank()) "unknown" else Times.short(z.expectedBack, now)
+            "${z.streets} dark since $since · back $back"
+        }
+        return UiState(
+            ds = ds,
+            now = now,
+            cards = cards,
+            waiting = board.waiting.map { it to ds.householdOf(it) },
+            counts = MatchEngine.counts(board.matches, eva),
+            statusLines = lines,
+            anyDark = dark.isNotEmpty(),
+            online = online,
+            dataAsOf = dataAsOf,
+        )
+    }
+
+    // ----- actions -----
+
+    fun select(needId: String?) { _selected.value = needId }
+
+    fun toggleZone(zone: String) {
+        val now = AppClock.now.value
+        val before = MatchEngine.run(repo.dataset.value, now).matches.associate { it.needId to (it.resourceId to it.trust) }
+        repo.toggleZone(zone)
+        val ds = repo.dataset.value
+        val after = MatchEngine.run(ds, now).matches
+        val changed = after.count { m -> before[m.needId] != (m.resourceId to m.trust) } +
+            before.keys.count { id -> after.none { it.needId == id } }
+        val z = ds.zoneById[zone]
+        val what = if (z?.hasPower == true) "${z.streets} has power" else "${z?.streets ?: zone} is dark"
+        showToast(if (changed == 0) "$what · no matches changed" else "$what · $changed ${if (changed == 1) "match" else "matches"} changed")
+    }
+
+    fun resetZones() = repo.resetZones()
+
+    fun setClock(t: LocalDateTime) = AppClock.set(t)
+    fun resetClock() = AppClock.reset()
+
+    fun confirmByEva(needId: String) {
+        repo.setEvaConfirmed(needId, true)
+        showToast("Match confirmed")
+    }
+
+    fun undoConfirm(needId: String) = repo.setEvaConfirmed(needId, false)
+
+    fun showToast(text: String) { _toast.value = Toast(text, System.nanoTime()) }
+    fun clearToast(t: Toast) { if (_toast.value == t) _toast.value = null }
+}
+
+data class Toast(val text: String, val id: Long)
