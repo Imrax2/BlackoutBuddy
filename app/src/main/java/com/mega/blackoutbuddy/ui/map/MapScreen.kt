@@ -64,6 +64,8 @@ import com.mega.blackoutbuddy.domain.Works
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.Dot
+import com.mega.blackoutbuddy.ui.components.SurfaceCard
+import com.mega.blackoutbuddy.ui.components.TextAction
 import com.mega.blackoutbuddy.ui.theme.BB
 import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
 import com.mega.blackoutbuddy.ui.theme.Motion
@@ -102,15 +104,7 @@ fun MapScreen(state: UiState, vm: MainViewModel) {
         val edited = state.ds.zones != AppGraph.repository.baseZones
         if (edited) {
             Spacer(Modifier.height(12.dp))
-            Text(
-                "Reset streets to the real power status",
-                style = MaterialTheme.typography.labelLarge,
-                color = BB.amber,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { vm.resetZones() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            TextAction("Reset streets to the real power status") { vm.resetZones() }
         }
     }
 }
@@ -305,25 +299,14 @@ private fun LegendItem(color: Color, label: String) {
 private fun TimeCard(state: UiState, vm: MainViewModel) {
     val total = Duration.between(SLIDER_START, SLIDER_END).toMinutes().toFloat()
     val value = Duration.between(SLIDER_START, state.now).toMinutes().toFloat().coerceIn(0f, total)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(BB.surface)
-            .padding(16.dp),
-    ) {
+    SurfaceCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Time", style = MaterialTheme.typography.labelMedium, color = BB.textDim)
                 Text(state.now.format(clockFmt), style = MaterialTheme.typography.titleMedium)
             }
             if (state.now != AppClock.DEFAULT) {
-                Text(
-                    "Now",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BB.amber,
-                    modifier = Modifier.clip(CircleShape).clickable { vm.resetClock() }.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                TextAction("Now") { vm.resetClock() }
             }
         }
         Slider(

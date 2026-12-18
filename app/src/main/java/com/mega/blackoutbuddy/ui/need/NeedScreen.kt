@@ -54,6 +54,9 @@ import com.mega.blackoutbuddy.data.Trust
 import com.mega.blackoutbuddy.ui.CardUi
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
+import com.mega.blackoutbuddy.ui.components.PrimaryButton
+import com.mega.blackoutbuddy.ui.components.SelectChip
+import com.mega.blackoutbuddy.ui.components.SurfaceCard
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.components.pressScale
 import com.mega.blackoutbuddy.ui.theme.BB
@@ -113,7 +116,7 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
         Text("What do you need?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(10.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ResourceTypes.forEach { t -> TypeChip(t, selected = t == type) { type = t } }
+            ResourceTypes.forEach { t -> SelectChip(t, selected = t == type) { type = t } }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -156,27 +159,13 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
 
         Spacer(Modifier.height(20.dp))
         val canSubmit = type != null && details.isNotBlank()
-        val interaction = remember { MutableInteractionSource() }
-        val bg by animateColorAsState(if (canSubmit) BB.amber else BB.surfaceHigh, Motion.default(), label = "submit")
-        Text(
-            "Submit",
-            style = MaterialTheme.typography.labelLarge,
-            color = if (canSubmit) Color.Black else BB.textDim,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .pressScale(interaction)
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(bg)
-                .clickable(interaction, indication = null, enabled = canSubmit) {
-                    focus.clearFocus()
-                    posted = vm.postNeed(who, type!!, details, critical)
-                    details = ""
-                    critical = false
-                    type = null
-                }
-                .padding(vertical = 16.dp),
-        )
+        PrimaryButton("Submit", enabled = canSubmit) {
+            focus.clearFocus()
+            posted = vm.postNeed(who, type!!, details, critical)
+            details = ""
+            critical = false
+            type = null
+        }
 
         Spacer(Modifier.height(20.dp))
         val card = posted?.let { id -> state.cards.firstOrNull { it.need.needId == id } }
@@ -189,24 +178,6 @@ fun NeedScreen(state: UiState, vm: MainViewModel, onOpenMatch: (String) -> Unit)
     }
 }
 
-@Composable
-private fun TypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) BB.amber.copy(alpha = 0.2f) else BB.surface, Motion.default(), label = "chipBg")
-    val fg by animateColorAsState(if (selected) BB.amber else BB.text, Motion.default(), label = "chipFg")
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge,
-        color = fg,
-        modifier = Modifier
-            .pressScale(interaction)
-            .clip(CircleShape)
-            .background(bg)
-            .border(0.5.dp, if (selected) BB.amber.copy(alpha = 0.6f) else BB.line, CircleShape)
-            .clickable(interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
-}
 
 /** "You're matched to Ben, flat 1" only for a confirmed, non-life-critical match. Otherwise "Eva is checking". */
 private fun headline(c: CardUi): String {
@@ -221,16 +192,7 @@ private fun headline(c: CardUi): String {
 
 @Composable
 private fun ResultCard(c: CardUi, onOpen: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        Modifier
-            .pressScale(interaction)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(BB.surface)
-            .clickable(interaction, indication = null, onClick = onOpen)
-            .padding(16.dp),
-    ) {
+    SurfaceCard(onClick = onOpen) {
         Text(headline(c), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         val sub = when {

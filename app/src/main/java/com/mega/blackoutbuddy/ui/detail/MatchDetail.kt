@@ -49,7 +49,13 @@ import com.mega.blackoutbuddy.data.Trust
 import com.mega.blackoutbuddy.domain.SmsDraft
 import com.mega.blackoutbuddy.ui.CardUi
 import com.mega.blackoutbuddy.ui.UiState
+import com.mega.blackoutbuddy.ui.components.EvidenceChip
+import com.mega.blackoutbuddy.ui.components.FieldRow
+import com.mega.blackoutbuddy.ui.components.InfoBlock
+import com.mega.blackoutbuddy.ui.components.OutlineButton
 import com.mega.blackoutbuddy.ui.components.SlideToConfirm
+import com.mega.blackoutbuddy.ui.components.TextAction
+import com.mega.blackoutbuddy.ui.components.WarningRow
 import com.mega.blackoutbuddy.ui.components.SmallPill
 import com.mega.blackoutbuddy.ui.components.TrustBadge
 import com.mega.blackoutbuddy.ui.theme.BB
@@ -90,7 +96,7 @@ fun MatchDetail(
         Spacer(Modifier.height(8.dp))
 
         // Need block
-        Block(label = "Need · ${need.needId}", accent = if (card.lifeCritical) BB.critical else null) {
+        InfoBlock(label = "Need · ${need.needId}", accent = if (card.lifeCritical) BB.critical else null) {
             Text(h?.name ?: need.householdId, style = MaterialTheme.typography.titleMedium)
             Text(listOf(h?.address ?: "address unknown", h?.phone?.ifBlank { null } ?: "phone unknown").joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = BB.textDim)
@@ -108,13 +114,13 @@ fun MatchDetail(
 
         // Resource block
         if (r != null) {
-            Block(label = "Offer · ${r.resourceId}") {
+            InfoBlock(label = "Offer · ${r.resourceId}") {
                 Text(o?.name ?: r.householdId, style = MaterialTheme.typography.titleMedium)
                 Text(listOf(o?.address ?: "address unknown", o?.phone?.ifBlank { null } ?: "phone unknown").joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = BB.textDim)
                 Spacer(Modifier.height(8.dp))
-                Field("Capacity", r.capacity.ifBlank { "unknown" })
-                Field("Power", when (r.powerSource) {
+                FieldRow("Capacity", r.capacity.ifBlank { "unknown" })
+                FieldRow("Power", when (r.powerSource) {
                     "generator" -> "generator, until ${if (r.availableUntil.isBlank()) "unknown" else Times.short(r.availableUntil, state.now)}"
                     "grid" -> "grid (${o?.let { state.ds.zoneById[it.zone]?.streets } ?: "zone unknown"})"
                     "none" -> "needs no power"
@@ -126,10 +132,10 @@ fun MatchDetail(
                         .filterNotNull().joinToString(" · ")
                     else "no, a lead, not a promise",
                 )
-                if (r.notes.isNotBlank()) Field("Notes", r.notes)
+                if (r.notes.isNotBlank()) FieldRow("Notes", r.notes)
             }
         } else {
-            Block(label = if (m.duplicateOf != null) "Possible duplicate" else "No offer") {
+            InfoBlock(label = if (m.duplicateOf != null) "Possible duplicate" else "No offer") {
                 Text(
                     if (m.duplicateOf != null) "Check with the household before sending anything twice." else "Nothing of this type works right now.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -163,7 +169,7 @@ fun MatchDetail(
         Spacer(Modifier.height(6.dp))
         val cited = (m.citedFields + (aiOk?.citedFields ?: emptyList())).distinct()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            cited.forEach { Chip(it) }
+            cited.forEach { EvidenceChip(it) }
         }
 
         // Warnings
@@ -171,13 +177,7 @@ fun MatchDetail(
         if (warnings.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                warnings.forEach { w ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.layout.Box(Modifier.size(6.dp).clip(CircleShape).background(BB.unclear))
-                        Spacer(Modifier.width(8.dp))
-                        Text(w.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = BB.unclear)
-                    }
-                }
+                warnings.forEach { WarningRow(it) }
             }
         }
 
@@ -203,24 +203,12 @@ fun MatchDetail(
         } else if (card.evaConfirmed) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Eva confirmed this by phone.", style = MaterialTheme.typography.bodySmall, color = BB.confirmed, modifier = Modifier.weight(1f))
-                Text("Undo", style = MaterialTheme.typography.labelLarge, color = BB.amber,
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = onUndo).padding(horizontal = 12.dp, vertical = 6.dp))
+                TextAction("Undo", onClick = onUndo)
             }
             Spacer(Modifier.height(10.dp))
         }
 
-        Text(
-            if (smsOpen) "Hide SMS draft" else "Draft SMS",
-            style = MaterialTheme.typography.labelLarge,
-            color = BB.amber,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .border(1.dp, BB.amber.copy(alpha = 0.5f), CircleShape)
-                .clickable { smsOpen = !smsOpen }
-                .padding(vertical = 14.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        OutlineButton(if (smsOpen) "Hide SMS draft" else "Draft SMS") { smsOpen = !smsOpen }
         AnimatedVisibility(
             visible = smsOpen,
             enter = expandVertically(Motion.morph()) + fadeIn(Motion.default()),
@@ -234,47 +222,9 @@ fun MatchDetail(
                 Text(text, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BB.surface).padding(14.dp))
                 Spacer(Modifier.height(6.dp))
-                Text("Copy text", style = MaterialTheme.typography.labelLarge, color = BB.amber,
-                    modifier = Modifier.clip(CircleShape).clickable { clipboard.setText(AnnotatedString(text)) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                TextAction("Copy text") { clipboard.setText(AnnotatedString(text)) }
             }
         }
     }
 }
 
-@Composable
-private fun Block(label: String, accent: Color? = null, content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(BB.surface)
-            .then(if (accent != null) Modifier.border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else Modifier)
-            .padding(14.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = accent ?: BB.textDim)
-        Spacer(Modifier.height(4.dp))
-        content()
-    }
-}
-
-@Composable
-private fun Field(label: String, value: String) {
-    Row(Modifier.padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BB.textDim, modifier = Modifier.width(84.dp))
-        Text(value, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun Chip(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = BB.text,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(BB.surface)
-            .border(0.5.dp, BB.line, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-    )
-}

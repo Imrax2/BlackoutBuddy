@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.mega.blackoutbuddy.ui.MainViewModel
+import com.mega.blackoutbuddy.ui.components.TextAction
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.theme.BB
 import java.time.format.DateTimeFormatter
@@ -37,28 +38,16 @@ fun DebugSheet(state: UiState, vm: MainViewModel, onDismiss: () -> Unit) {
             Text(state.now.format(fmt), style = MaterialTheme.typography.bodyMedium, color = BB.textDim)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClockButton("−1 h") { vm.setClock(state.now.minusHours(1)) }
-                ClockButton("+1 h") { vm.setClock(state.now.plusHours(1)) }
-                ClockButton("+1 day") { vm.setClock(state.now.plusDays(1)) }
-                ClockButton("Reset") { vm.resetClock() }
+                TextAction("−1 h") { vm.setClock(state.now.minusHours(1)) }
+                TextAction("+1 h") { vm.setClock(state.now.plusHours(1)) }
+                TextAction("+1 day") { vm.setClock(state.now.plusDays(1)) }
+                TextAction("Reset") { vm.resetClock() }
             }
             AiLogSection()
         }
     }
 }
 
-@Composable
-internal fun ClockButton(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge,
-        color = BB.amber,
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
-}
 
 @Composable
 internal fun AiLogSection() = AiLogList()
