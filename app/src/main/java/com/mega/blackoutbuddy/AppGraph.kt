@@ -1,6 +1,7 @@
 package com.mega.blackoutbuddy
 
 import android.content.Context
+import com.mega.blackoutbuddy.ai.AnthropicClient
 import com.mega.blackoutbuddy.data.NetworkMonitor
 import com.mega.blackoutbuddy.data.Repository
 import com.mega.blackoutbuddy.data.SampleData
@@ -11,6 +12,7 @@ object AppGraph {
         private set
     lateinit var network: NetworkMonitor
         private set
+    val ai: AnthropicClient by lazy { AnthropicClient(BuildConfig.ANTHROPIC_API_KEY, BuildConfig.ANTHROPIC_MODEL) }
 
     fun init(context: Context) {
         val app = context.applicationContext

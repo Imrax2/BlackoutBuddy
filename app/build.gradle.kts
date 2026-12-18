@@ -23,7 +23,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
-        buildConfigField("String", "ANTHROPIC_MODEL", "\"${localProps.getProperty("ANTHROPIC_MODEL", "claude-haiku-5-5")}\"")
+        buildConfigField("String", "ANTHROPIC_MODEL", "\"${localProps.getProperty("ANTHROPIC_MODEL", "claude-opus-5-5")}\"")
     }
 
     buildTypes {

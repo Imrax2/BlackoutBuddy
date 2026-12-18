@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.mega.blackoutbuddy.ui.MainViewModel
 import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.theme.BB
@@ -30,7 +32,7 @@ private val fmt = DateTimeFormatter.ofPattern("EEE d MMM yyyy · HH:mm", Locale.
 @Composable
 fun DebugSheet(state: UiState, vm: MainViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BB.surfaceHigh) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text("Clock", style = MaterialTheme.typography.titleMedium)
             Text(state.now.format(fmt), style = MaterialTheme.typography.bodyMedium, color = BB.textDim)
             Spacer(Modifier.height(10.dp))
@@ -59,4 +61,4 @@ internal fun ClockButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AiLogSection() {}
+internal fun AiLogSection() = AiLogList()

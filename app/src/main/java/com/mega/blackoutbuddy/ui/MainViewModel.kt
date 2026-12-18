@@ -3,6 +3,7 @@ package com.mega.blackoutbuddy.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mega.blackoutbuddy.AppGraph
+import com.mega.blackoutbuddy.ai.AiCoordinator
 import com.mega.blackoutbuddy.ai.AiView
 import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
@@ -61,19 +62,29 @@ class MainViewModel : ViewModel() {
     private val _toast = MutableStateFlow<Toast?>(null)
     val toast: StateFlow<Toast?> = _toast
 
+    private val aiCoordinator = AiCoordinator(AppGraph.ai, viewModelScope)
+
     private var previous: Map<String, Pair<String?, Trust>> = emptyMap()
+    private var baseline: Map<String, Pair<String?, Trust>> = emptyMap()
+    private var lastInput: Pair<Dataset, LocalDateTime>? = null
     private val dataAsOf = Times.hhmm(AppClock.now.value)
 
     val state: StateFlow<UiState> = combine(
-        repo.dataset, AppClock.now, repo.evaConfirmed, network.online,
-    ) { ds, now, eva, online -> build(ds, now, eva, online) }
+        repo.dataset, AppClock.now, repo.evaConfirmed, network.online, aiCoordinator.views,
+    ) { ds, now, eva, online, ai -> build(ds, now, eva, online).copy(ai = ai) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, build(repo.dataset.value, AppClock.now.value, emptySet(), true))
 
     private fun build(ds: Dataset, now: LocalDateTime, eva: Set<String>, online: Boolean): UiState {
         val board = MatchEngine.run(ds, now)
+        aiCoordinator.update(board.matches, ds, now, online)
         val current = board.matches.associate { it.needId to (it.resourceId to it.trust) }
-        val prev = previous
-        previous = current
+        // Only a change in data or time moves the "before" snapshot (AI/eva/online updates don't).
+        if (lastInput != (ds to now)) {
+            baseline = previous
+            previous = current
+            lastInput = ds to now
+        }
+        val prev = baseline
 
         val cards = board.matches.map { m ->
             val need = ds.needById.getValue(m.needId)
