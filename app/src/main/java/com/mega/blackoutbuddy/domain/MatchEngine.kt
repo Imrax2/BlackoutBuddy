@@ -113,7 +113,15 @@ object MatchEngine {
             .thenByDescending { it.until }
             .thenBy { it.r.resourceId }
 
+    /** A freshly posted or edited request competes for the same stock as the rest of the board. */
     fun matchNeed(need: Need, ds: Dataset, now: LocalDateTime): Match {
+        val updated = ds.copy(needs = ds.needs.filterNot { it.needId == need.needId } + need)
+        return run(updated, now).matches.firstOrNull { it.needId == need.needId }
+            ?: Match(need.needId, null, Trust.NO_MATCH, "Waiting for activation.",
+                listOf(Cite.need(need, NeedCols.ACTIVE_WHEN)), emptyList())
+    }
+
+    private fun assign(need: Need, ds: Dataset, now: LocalDateTime, stock: Capacity.Reservations): Match {
         val needHouse = ds.householdOf(need)
         val typeCite = Cite.need(need, NeedCols.NEED_TYPE)
         val lcCite = if (need.lifeCritical) listOf(Cite.need(need, NeedCols.LIFE_CRITICAL)) else emptyList()
@@ -148,7 +156,7 @@ object MatchEngine {
             Candidate(
                 r = r,
                 work = w,
-                fit = assessFit(need, r),
+                fit = stock.check(need, r),
                 sameZone = rz != null && rz == needHouse?.zone,
                 until = Times.parse(r.availableUntil) ?: LocalDateTime.MAX,
             )
@@ -168,6 +176,7 @@ object MatchEngine {
         }
         val best = candidates.first()
         val r = best.r
+        stock.allocate(r, need, best.fit)
 
         val warnings = rejections.toMutableList()
         var trust = when {
@@ -200,7 +209,7 @@ object MatchEngine {
         val parts = listOfNotNull(
             "$who offers ${need.needType} ($capText)",
             best.work.phrase,
-            best.fit.note,
+            best.fit.note.takeUnless { r.resourceType == "drinking water" },
             confirmText,
         )
         val reason = parts.joinToString("; ") + "."
@@ -272,17 +281,35 @@ object MatchEngine {
 
     // ---------- Whole board ----------
 
+    fun activatedAt(need: Need, ds: Dataset): LocalDateTime? =
+        if (need.activeWhen.trim().equals("if power goes out", true)) {
+            ds.zoneOf(ds.householdOf(need))?.offSince?.let(Times::parse)
+        } else Times.parse(need.reportedAt)
+
     fun run(ds: Dataset, now: LocalDateTime): BoardResult {
         val dupHouse = duplicateHouseholds(ds)
         val active = ds.needs.filter { isActive(it, ds) }
         val waiting = ds.needs.filterNot { isActive(it, ds) }.sortedBy { it.needId }
 
-        val matches = active.map { need ->
+        val stock = Capacity.Reservations()
+        val priority = compareByDescending<Need> { it.lifeCritical }
+            .thenBy { activatedAt(it, ds) ?: LocalDateTime.MAX }
+            .thenBy { it.needId }
+        val matches = active.sortedWith(priority).map { need ->
             val origHouse = dupHouse[need.householdId]
             val origNeed = origHouse?.let { oh ->
                 active.firstOrNull { it.householdId == oh && it.needType.equals(need.needType, ignoreCase = true) }
             }
-            if (origNeed != null) duplicateMatch(need, origNeed, ds) else matchNeed(need, ds, now)
+            if (origNeed != null) duplicateMatch(need, origNeed, ds) else assign(need, ds, now, stock)
+        }.map { match ->
+            // Recalculate after allocation so earlier households see the same shared supply.
+            val resource = ds.resourceById[match.resourceId] ?: return@map match
+            val (cover, evidence) = stock.water(resource, ds.needById.getValue(match.needId)) ?: return@map match
+            match.copy(
+                reason = "${match.reason} ${cover.summary}.",
+                citedFields = (match.citedFields + evidence).distinct(),
+                water = cover,
+            )
         }
 
         val sorted = matches.sortedWith(

@@ -47,4 +47,54 @@ class CapacityTest {
         assertFalse("R-03" in m.alternatives)
         assertTrue(m.warnings.any { "R-03" in it })
     }
+
+    private fun extra(type: String, text: String, critical: Boolean = false) =
+        ds.needById.getValue("N-03").copy(needId = "N-13", householdId = "H-114", needType = type,
+            details = text, reportedAt = "2026-12-18 11:30", lifeCritical = critical)
+
+    @Test fun phonesAndRoomsConsumeFiniteUnitsAcrossTheBoard() {
+        for ((type, text, resource) in listOf(
+            Triple("phone charging", "6 phones", "R-02"), Triple("warm room", "25 people", "R-04"),
+        )) {
+            val newNeed = extra(type, text)
+            val updated = ds.copy(needs = ds.needs + newNeed)
+            val board = MatchEngine.run(updated, now)
+            assertEquals(2, board.matches.count { it.resourceId == resource })
+            val last = board.matches.single { it.needId == newNeed.needId }
+            assertNotEquals(resource, last.resourceId)
+            assertNotEquals(Trust.CONFIRMED, last.trust)
+            assertTrue(last.warnings.any { it.contains(resource) })
+            assertEquals(board, MatchEngine.run(updated.copy(needs = updated.needs.reversed()), now))
+        }
+    }
+
+    @Test fun exactRemainingUnitsAreUsableAndCriticalRequestsTakePriority() {
+        assertEquals("R-02", MatchEngine.matchNeed(extra("phone charging", "5 phones"), ds, now).resourceId)
+        val urgent = extra("warm room", "25 people", true)
+        val board = MatchEngine.run(ds.copy(needs = ds.needs + urgent), now)
+        val room = board.matches.single { it.resourceId == "R-04" }
+        assertEquals(urgent.needId, room.needId)
+        assertEquals(Trust.EVA_MUST_CONFIRM, room.trust)
+    }
+
+    @Test fun waterUsesCombinedDemandAndExcludesDuplicates() {
+        val added = extra("drinking water", "10 L/day")
+        val board = MatchEngine.run(ds.copy(needs = ds.needs + added), now)
+        val users = board.matches.filter { it.resourceId == "R-05" }
+        assertEquals(setOf("N-04", "N-13"), users.map { it.needId }.toSet())
+        for (m in users) {
+            assertTrue(m.reason, "2 days of cover" in m.reason)
+            assertFalse("4 days" in m.reason)
+            assertTrue(m.citedFields.contains("N-13.details = 10 L/day"))
+            assertTrue(m.water!!.runsOutBefore(2881))
+            assertFalse(m.water!!.runsOutBefore(2880))
+        }
+    }
+
+    @Test fun deviceSlotsAreNotReusedWhenThereAreWattsLeft() {
+        val second = extra("power for a medical device", "100 W", true)
+        val match = MatchEngine.matchNeed(second, ds, now)
+        assertNull(match.resourceId)
+        assertTrue(match.reason, "no devices left" in match.reason)
+    }
 }

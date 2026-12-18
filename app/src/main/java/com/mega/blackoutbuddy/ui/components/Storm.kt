@@ -49,19 +49,11 @@ private fun Duration.words(): String {
     return if (d > 0) "${d}d ${h}h" else "${h}h ${toMinutes() % 60}m"
 }
 
-private val PER_DAY = Regex("""(\d+)\s*(?:l|litres?|liters?)\s*(?:a|per|/)\s*day""", RegexOption.IGNORE_CASE)
-private val LITRES = Regex("""(\d+)\s*(?:l|litres?|liters?)\b""", RegexOption.IGNORE_CASE)
-
 /** Water: "Water lasts 4 days · power back in 3d 0h at the earliest". Null when not a water match or unknown. */
 fun waterLine(card: CardUi, now: LocalDateTime): String? {
-    val r = card.resource ?: return null
-    if (r.resourceType != "drinking water") return null
-    val perDay = PER_DAY.find(card.need.details)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-    val total = LITRES.find(r.capacity)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-    if (perDay <= 0) return null
-    val days = total / perDay
+    val duration = card.match.water?.duration ?: return null
     val back = untilBack(card.needZone, now)?.let { "power back in ${it.words()} at the earliest" } ?: "power back unknown"
-    return "Water lasts $days ${if (days == 1) "day" else "days"} · $back"
+    return "Water lasts ${duration} · $back"
 }
 
 /** Read-only extra warnings from the operator's earliest-back time. Never changes the match. */
@@ -73,13 +65,8 @@ fun stormWarnings(card: CardUi, now: LocalDateTime): List<String> {
         val until = Times.parse(r.availableUntil)
         if (until != null && until.isBefore(back)) out += "Generator runs out before power is back"
     }
-    if (r.resourceType == "drinking water" && back != null) {
-        val perDay = PER_DAY.find(card.need.details)?.groupValues?.get(1)?.toIntOrNull()
-        val total = LITRES.find(r.capacity)?.groupValues?.get(1)?.toIntOrNull()
-        if (perDay != null && perDay > 0 && total != null) {
-            val lastsUntil = now.plusHours(total.toLong() * 24 / perDay)
-            if (lastsUntil.isBefore(back)) out += "Water runs out before power is back"
-        }
+    if (back != null && card.match.water?.runsOutBefore(Duration.between(now, back).toMinutes()) == true) {
+        out += "Water runs out before power is back"
     }
     return out
 }

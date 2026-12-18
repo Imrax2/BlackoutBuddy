@@ -146,6 +146,6 @@ Rules:
         val needsPerson = json.optBoolean("needs_person", true) || need.lifeCritical || review != null
 
         // Even a novel paraphrase cannot grant permission to act on a pending match.
-        return Check.Valid(AiView.Ok(review ?: reason, cited, warnings, needsPerson))
+        return Check.Valid(AiView.Ok(review ?: match.water?.summary ?: reason, cited, warnings, needsPerson))
     }
 }

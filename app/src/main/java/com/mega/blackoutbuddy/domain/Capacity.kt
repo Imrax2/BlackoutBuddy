@@ -5,6 +5,7 @@ import com.mega.blackoutbuddy.data.Need
 import com.mega.blackoutbuddy.data.NeedCols
 import com.mega.blackoutbuddy.data.Resource
 import com.mega.blackoutbuddy.data.ResourceCols
+import com.mega.blackoutbuddy.data.WaterCoverage
 import java.math.BigDecimal
 
 /** Quantities for one offer. Never read the suffix of a decimal, range or grouped number. */
@@ -61,23 +62,53 @@ internal object Capacity {
         }
     }
 
-    fun assess(need: Need, r: Resource): Fit {
+    /** Only selected offers consume units. Unreadable amounts are never counted as coverage. */
+    class Reservations {
+        private val byOffer = mutableMapOf<String, MutableList<Need>>()
+
+        fun allocate(r: Resource, need: Need, fit: Fit) {
+            if (fit.capacityKnown && fit.demandKnown && !fit.mayNotFit) {
+                byOffer.getOrPut(r.resourceId) { mutableListOf() }.add(need)
+            }
+        }
+
+        fun check(need: Need, r: Resource) = assess(need, r, byOffer[r.resourceId].orEmpty())
+
+        fun water(r: Resource, need: Need): Pair<WaterCoverage, List<String>>? {
+            if (r.resourceType != "drinking water") return null
+            val assigned = byOffer[r.resourceId] ?: return null
+            if (need !in assigned) return null
+            val stock = amount(r.capacity, water) ?: return null
+            val combined = assigned.sumOf { amount(it.details, daily) ?: return null }
+            return WaterCoverage(stock, combined) to assigned.map { Cite.need(it, NeedCols.DETAILS) }
+        }
+    }
+
+    fun assess(need: Need, r: Resource, assigned: List<Need> = emptyList()): Fit {
         val cited = mutableListOf(Cite.resource(r, ResourceCols.CAPACITY), Cite.need(need, NeedCols.DETAILS))
         val limits = limits(need, r)
         val known = !MatchEngine.isVagueCapacity(r.capacity) && limits.isNotEmpty() && limits.all { it.total != null }
         val readable = limits.isNotEmpty() && limits.all { it.requested != null }
         var note: String? = null
         var days: Int? = null
-        for ((label, total, requested) in limits) {
-            if (total == null || requested == null) continue
-            if (requested > total) {
-                return Fit(known, true, "needs $requested $label, offer covers $total $label",
+        val previous = assigned.map { limits(it, r) }
+        for ((index, limit) in limits.withIndex()) {
+            val (label, total, requested) = limit
+            if (total == null) continue
+            val remaining = total - previous.sumOf { it[index].requested ?: BigDecimal.ZERO }
+            if (remaining.signum() <= 0 || (requested != null && requested > remaining)) {
+                cited += assigned.map { Cite.need(it, NeedCols.DETAILS) }
+                val problem = if (remaining.signum() <= 0) "no $label left"
+                    else "needs $requested $label, only $remaining $label left"
+                return Fit(known, true, problem,
                     cited, null, overload = true, demandKnown = readable)
             }
+            if (requested == null) continue
             if (label == "W") note = "needs $requested W, offer is up to $total W"
             if (label == "litres") {
-                days = total.divideToIntegralValue(requested).toPlainString().substringBefore('.').toIntOrNull()
-                if (days != null) note = "$total litres at $requested a day = $days ${if (days == 1) "day" else "days"} of cover"
+                val cover = WaterCoverage(total, requested)
+                days = cover.days.toString().toIntOrNull()
+                note = cover.summary
             }
         }
         val possibleMisfit = need.details.contains("full", ignoreCase = true) &&
