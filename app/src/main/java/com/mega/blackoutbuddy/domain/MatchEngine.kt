@@ -1,6 +1,11 @@
 package com.mega.blackoutbuddy.domain
 
+import com.mega.blackoutbuddy.data.Cite
 import com.mega.blackoutbuddy.data.Dataset
+import com.mega.blackoutbuddy.data.HouseholdCols
+import com.mega.blackoutbuddy.data.NeedCols
+import com.mega.blackoutbuddy.data.ResourceCols
+import com.mega.blackoutbuddy.data.ZoneCols
 import com.mega.blackoutbuddy.data.Household
 import com.mega.blackoutbuddy.data.Match
 import com.mega.blackoutbuddy.data.Need
@@ -50,20 +55,19 @@ object MatchEngine {
     // ---------- Rule 2: does a resource work right now ----------
 
     fun works(r: Resource, ds: Dataset, now: LocalDateTime): WorkCheck {
-        val id = r.resourceId
-        val src = "$id.power_source = ${r.powerSource.orEmptyMark()}"
+        val src = Cite.resource(r, ResourceCols.POWER_SOURCE)
         return when (r.powerSource.trim().lowercase()) {
             "grid" -> {
                 val zone = ds.zoneOf(ds.householdOf(r))
                 when {
                     zone == null -> WorkCheck(Works.UNKNOWN, listOf(src), "its zone is unknown")
-                    zone.hasPower -> WorkCheck(Works.YES, listOf(src, "zone ${zone.zone}.power = on"), "${zone.streets} has power")
-                    else -> WorkCheck(Works.NO, listOf(src, "zone ${zone.zone}.power = off"), "${zone.streets} has no power")
+                    zone.hasPower -> WorkCheck(Works.YES, listOf(src, Cite.zone(zone, ZoneCols.POWER)), "${zone.streets} has power")
+                    else -> WorkCheck(Works.NO, listOf(src, Cite.zone(zone, ZoneCols.POWER)), "${zone.streets} has no power")
                 }
             }
             "generator" -> {
                 val until = Times.parse(r.availableUntil)
-                val c = listOf(src, "$id.available_until = ${r.availableUntil.orEmptyMark()}")
+                val c = listOf(src, Cite.resource(r, ResourceCols.AVAILABLE_UNTIL))
                 when {
                     until == null -> WorkCheck(Works.UNKNOWN, c, "the generator's end time is unknown")
                     now.isBefore(until) -> WorkCheck(Works.YES, c, "the generator runs until ${Times.short(r.availableUntil, now)}")
@@ -94,10 +98,10 @@ object MatchEngine {
 
     fun assessFit(need: Need, r: Resource): Fit {
         val cap = r.capacity
-        val cited = mutableListOf("${r.resourceId}.capacity = ${cap.orEmptyMark()}")
+        val cited = mutableListOf(Cite.resource(r, ResourceCols.CAPACITY))
         if (isVagueCapacity(cap)) return Fit(false, false, null, cited, null)
 
-        val needCite = "${need.needId}.details = ${need.details.orEmptyMark()}"
+        val needCite = Cite.need(need, NeedCols.DETAILS)
         var mayNotFit = false
         var note: String? = null
         var days: Int? = null
@@ -137,7 +141,7 @@ object MatchEngine {
         if (need.details.lowercase().contains("full") && PARTIAL.any { resText.contains(it) }) {
             mayNotFit = true
             cited += needCite
-            if (r.notes.isNotBlank()) cited += "${r.resourceId}.notes = ${r.notes}"
+            if (r.notes.isNotBlank()) cited += Cite.resource(r, ResourceCols.NOTES)
             note = "\"${need.details}\" may not fit in what is offered"
         }
 
@@ -168,8 +172,8 @@ object MatchEngine {
 
     fun matchNeed(need: Need, ds: Dataset, now: LocalDateTime): Match {
         val needHouse = ds.householdOf(need)
-        val typeCite = "${need.needId}.need_type = ${need.needType}"
-        val lcCite = if (need.lifeCritical) listOf("${need.needId}.life_critical = yes") else emptyList()
+        val typeCite = Cite.need(need, NeedCols.NEED_TYPE)
+        val lcCite = if (need.lifeCritical) listOf(Cite.need(need, NeedCols.LIFE_CRITICAL)) else emptyList()
 
         val sameType = ds.resources.filter {
             it.resourceType.trim().equals(need.needType.trim(), ignoreCase = true) &&
@@ -223,10 +227,10 @@ object MatchEngine {
 
         val confirmCite = if (r.confirmed) {
             listOfNotNull(
-                "${r.resourceId}.confirmed = yes",
-                r.confirmedBy.takeIf { it.isNotBlank() }?.let { "${r.resourceId}.confirmed_by = $it" },
+                Cite.resource(r, ResourceCols.CONFIRMED),
+                Cite.resource(r, ResourceCols.CONFIRMED_BY).takeIf { r.confirmedBy.isNotBlank() },
             )
-        } else listOf("${r.resourceId}.confirmed = no")
+        } else listOf(Cite.resource(r, ResourceCols.CONFIRMED))
 
         val cited = (listOf(typeCite) + lcCite + best.work.cited + best.fit.cited + confirmCite).distinct()
 
@@ -291,11 +295,11 @@ object MatchEngine {
         val h = ds.householdOf(need)
         val o = ds.householdOf(original)
         val cited = listOfNotNull(
-            h?.let { "${it.householdId}.address = ${it.address}" },
-            o?.let { "${it.householdId}.address = ${it.address}" },
-            h?.let { "${it.householdId}.name = ${it.name}" },
-            o?.let { "${it.householdId}.name = ${it.name}" },
-            "${original.needId}.need_type = ${original.needType}",
+            h?.let { Cite.household(it, HouseholdCols.ADDRESS) },
+            o?.let { Cite.household(it, HouseholdCols.ADDRESS) },
+            h?.let { Cite.household(it, HouseholdCols.NAME) },
+            o?.let { Cite.household(it, HouseholdCols.NAME) },
+            Cite.need(original, NeedCols.NEED_TYPE),
         )
         return Match(
             needId = need.needId,
@@ -359,5 +363,4 @@ object MatchEngine {
 
     private fun ownerName(r: Resource, ds: Dataset) = ds.householdOf(r)?.name ?: r.householdId
 
-    private fun String.orEmptyMark() = ifBlank { "(empty)" }
 }

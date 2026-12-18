@@ -2,6 +2,8 @@ package com.mega.blackoutbuddy.ai
 
 import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
+import com.mega.blackoutbuddy.data.HouseholdCols
+import com.mega.blackoutbuddy.data.fields
 import com.mega.blackoutbuddy.data.Match
 import com.mega.blackoutbuddy.data.Need
 import com.mega.blackoutbuddy.data.Resource
@@ -39,15 +41,8 @@ Rules:
 }
 """)
 
-    private fun householdJson(h: Household) = JSONObject()
-        .put("household_id", h.householdId).put("name", h.name).put("kind", h.kind)
-        .put("address", h.address).put("zone", h.zone).put("people", h.people)
-
-    private fun resourceJson(r: Resource) = JSONObject()
-        .put("resource_id", r.resourceId).put("household_id", r.householdId).put("resource_type", r.resourceType)
-        .put("power_source", r.powerSource).put("capacity", r.capacity).put("available_until", r.availableUntil)
-        .put("confirmed", if (r.confirmed) "yes" else "no").put("confirmed_by", r.confirmedBy)
-        .put("confirmed_at", r.confirmedAt).put("notes", r.notes)
+    private fun householdJson(h: Household) = JSONObject(h.fields().filterKeys { it != HouseholdCols.PHONE })
+    private fun resourceJson(r: Resource) = JSONObject(r.fields())
 
     /** Candidate resources = every offer of the same type (the rule engine decided which one works). */
     fun candidates(need: Need, ds: Dataset): List<Resource> =
@@ -58,16 +53,10 @@ Rules:
         val houses = (listOfNotNull(ds.householdOf(need)) + cands.mapNotNull { ds.householdOf(it) }).distinctBy { it.householdId }
         return JSONObject()
             .put("now", now)
-            .put("need", JSONObject()
-                .put("need_id", need.needId).put("household_id", need.householdId).put("need_type", need.needType)
-                .put("life_critical", if (need.lifeCritical) "yes" else "no").put("details", need.details)
-                .put("active_when", need.activeWhen).put("reported_at", need.reportedAt))
+            .put("need", JSONObject(need.fields()))
             .put("households", JSONArray(houses.map { householdJson(it) }))
             .put("candidate_resources", JSONArray(cands.map { resourceJson(it) }))
-            .put("zones", JSONArray(ds.zones.map {
-                JSONObject().put("zone", it.zone).put("streets", it.streets).put("power", it.power)
-                    .put("off_since", it.offSince).put("expected_back", it.expectedBack)
-            }))
+            .put("zones", JSONArray(ds.zones.map { JSONObject(it.fields()) }))
             .put("rule_engine", JSONObject()
                 .put("resource_id", match.resourceId ?: JSONObject.NULL)
                 .put("trust", match.trust.name)
@@ -76,44 +65,18 @@ Rules:
             .toString(2)
     }
 
-    private val NEED_COLS = setOf("need_id", "household_id", "need_type", "life_critical", "details", "active_when", "reported_at")
-    private val RES_COLS = setOf("resource_id", "household_id", "resource_type", "power_source", "capacity", "available_until", "confirmed", "confirmed_by", "confirmed_at", "notes")
-    private val HOUSE_COLS = setOf("household_id", "name", "kind", "address", "zone", "people", "phone", "registered_at")
-    private val ZONE_COLS = setOf("zone", "streets", "power", "off_since", "expected_back")
-
-    /** The real value of a cited field, or null if the field doesn't exist in the input. */
+    /** The real value of a cited field ("R-03.capacity", "zone C.power"), or null if it isn't in the input. */
     fun lookup(ref: String, need: Need, ds: Dataset, cands: List<Resource>): String? {
         val dot = ref.lastIndexOf('.')
         if (dot <= 0) return null
         val id = ref.substring(0, dot).trim()
         val col = ref.substring(dot + 1).trim()
-        if (id.startsWith("zone ", ignoreCase = true)) {
-            val z = ds.zoneById[id.substring(5).trim()] ?: return null
-            if (col !in ZONE_COLS) return null
-            return when (col) { "zone" -> z.zone; "streets" -> z.streets; "power" -> z.power; "off_since" -> z.offSince; else -> z.expectedBack }
+        val fields = when {
+            id.startsWith("zone ", ignoreCase = true) -> ds.zoneById[id.substring(5).trim()]?.fields()
+            id == need.needId -> need.fields()
+            else -> cands.firstOrNull { it.resourceId == id }?.fields() ?: ds.householdById[id]?.fields()
         }
-        if (id == need.needId && col in NEED_COLS) return when (col) {
-            "need_id" -> need.needId; "household_id" -> need.householdId; "need_type" -> need.needType
-            "life_critical" -> if (need.lifeCritical) "yes" else "no"; "details" -> need.details
-            "active_when" -> need.activeWhen; else -> need.reportedAt
-        }
-        cands.firstOrNull { it.resourceId == id }?.let { r ->
-            if (col !in RES_COLS) return null
-            return when (col) {
-                "resource_id" -> r.resourceId; "household_id" -> r.householdId; "resource_type" -> r.resourceType
-                "power_source" -> r.powerSource; "capacity" -> r.capacity; "available_until" -> r.availableUntil
-                "confirmed" -> if (r.confirmed) "yes" else "no"; "confirmed_by" -> r.confirmedBy
-                "confirmed_at" -> r.confirmedAt; else -> r.notes
-            }
-        }
-        ds.householdById[id]?.let { h ->
-            if (col !in HOUSE_COLS) return null
-            return when (col) {
-                "household_id" -> h.householdId; "name" -> h.name; "kind" -> h.kind; "address" -> h.address
-                "zone" -> h.zone; "people" -> h.people; "phone" -> h.phone; else -> h.registeredAt
-            }
-        }
-        return null
+        return fields?.get(col)
     }
 
     sealed interface Check {
