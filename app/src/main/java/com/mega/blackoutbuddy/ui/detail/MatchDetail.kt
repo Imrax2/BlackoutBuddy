@@ -1,5 +1,7 @@
 package com.mega.blackoutbuddy.ui.detail
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -8,30 +10,33 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,8 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.mega.blackoutbuddy.ai.AiView
@@ -52,15 +60,26 @@ import com.mega.blackoutbuddy.ui.UiState
 import com.mega.blackoutbuddy.ui.components.EvidenceChip
 import com.mega.blackoutbuddy.ui.components.FieldRow
 import com.mega.blackoutbuddy.ui.components.InfoBlock
-import com.mega.blackoutbuddy.ui.components.OutlineButton
+import com.mega.blackoutbuddy.ui.components.RoundButton
+import com.mega.blackoutbuddy.ui.components.SecondaryButton
 import com.mega.blackoutbuddy.ui.components.SlideToConfirm
-import com.mega.blackoutbuddy.ui.components.TextAction
-import com.mega.blackoutbuddy.ui.components.WarningRow
 import com.mega.blackoutbuddy.ui.components.SmallPill
+import com.mega.blackoutbuddy.ui.components.TextAction
 import com.mega.blackoutbuddy.ui.components.TrustBadge
+import com.mega.blackoutbuddy.ui.components.WarningRow
+import com.mega.blackoutbuddy.ui.components.firstName
+import com.mega.blackoutbuddy.ui.components.needTitle
+import com.mega.blackoutbuddy.ui.components.powerWord
+import com.mega.blackoutbuddy.ui.components.typeLabel
 import com.mega.blackoutbuddy.ui.theme.BB
+import com.mega.blackoutbuddy.ui.theme.MonoStyle
 import com.mega.blackoutbuddy.ui.theme.Motion
 
+/**
+ * Match detail (DESIGN_v2): back, critical pill + age, sentence title, Needs card -> connector ->
+ * Can help card (amber glow), the reason as one sentence, evidence chips, warnings.
+ * SlideToConfirm + Call / Draft SMS are pinned to the bottom.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MatchDetail(
@@ -79,152 +98,233 @@ fun MatchDetail(
     val o = card.owner
     var smsOpen by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val scroll = rememberScrollState()
+    val helper = firstName(o, r?.householdId ?: "them")
+    val canConfirm = r != null && m.trust != Trust.CONFIRMED && !card.evaConfirmed
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(BB.surfaceHigh)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    LaunchedEffect(smsOpen) { if (smsOpen) scroll.animateScrollTo(scroll.maxValue) }
+
+    Box(modifier.fillMaxSize().background(BB.bg)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 220.dp),
+        ) {
+            // Back + status pill
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundButton("Back to board", onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = BB.text)
+                }
+                Spacer(Modifier.weight(1f))
+                if (card.lifeCritical) {
+                    SmallPill("Life-critical · ${card.since}", BB.critical, textColor = BB.criticalText)
+                } else {
+                    Text(card.since, style = MonoStyle.meta)
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Text(needTitle(card), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(10.dp))
             TrustBadge(m.trust, card.lifeCritical, card.evaConfirmed)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close", tint = BB.textDim) }
-        }
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(18.dp))
 
-        // Need block
-        InfoBlock(label = "Need · ${need.needId}", accent = if (card.lifeCritical) BB.critical else null) {
-            Text(h?.name ?: need.householdId, style = MaterialTheme.typography.titleMedium)
-            Text(listOf(h?.address ?: "address unknown", h?.phone?.ifBlank { null } ?: "phone unknown").joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-            Spacer(Modifier.height(8.dp))
-            Text(need.needType, style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-            Text(need.details.ifBlank { "No details given" }, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (card.lifeCritical) SmallPill("Life-critical", BB.critical)
-                SmallPill("Reported ${card.since} ago", BB.textDim)
-            }
-        }
-
-        Text("↓", color = BB.textDim, modifier = Modifier.padding(vertical = 6.dp).align(Alignment.CenterHorizontally))
-
-        // Resource block
-        if (r != null) {
-            InfoBlock(label = "Offer · ${r.resourceId}") {
-                Text(o?.name ?: r.householdId, style = MaterialTheme.typography.titleMedium)
-                Text(listOf(o?.address ?: "address unknown", o?.phone?.ifBlank { null } ?: "phone unknown").joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = BB.textDim)
-                Spacer(Modifier.height(8.dp))
-                FieldRow("Capacity", r.capacity.ifBlank { "unknown" })
-                FieldRow("Power", when (r.powerSource) {
-                    "generator" -> "generator, until ${if (r.availableUntil.isBlank()) "unknown" else Times.short(r.availableUntil, state.now)}"
-                    "grid" -> "grid (${o?.let { state.ds.zoneById[it.zone]?.streets } ?: "zone unknown"})"
-                    "none" -> "needs no power"
-                    else -> r.powerSource.ifBlank { "unknown" }
-                })
-                FieldRow(
-                    "Confirmed",
-                    if (r.confirmed) listOf("yes", r.confirmedBy.ifBlank { null }, r.confirmedAt.ifBlank { null }?.let { Times.short(it, state.now) })
-                        .filterNotNull().joinToString(" · ")
-                    else "no, a lead, not a promise",
-                )
-                if (r.notes.isNotBlank()) FieldRow("Notes", r.notes)
-            }
-        } else {
-            InfoBlock(label = if (m.duplicateOf != null) "Possible duplicate" else "No offer") {
+            // Needs
+            InfoBlock(label = "Needs") {
+                Text(h?.name ?: need.householdId, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (m.duplicateOf != null) "Check with the household before sending anything twice." else "Nothing of this type works right now.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "${h?.address?.ifBlank { null } ?: "address unknown"} · ${powerWord(card.needZone)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BB.textDim,
                 )
+                Spacer(Modifier.height(8.dp))
+                Text(typeLabel(need.needType), style = MaterialTheme.typography.labelMedium, color = BB.textDim)
+                Text(need.details.ifBlank { "No details given" }, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(4.dp))
+                Text("Phone ${h?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta)
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
+            Connector(card)
 
-        // Reason (AI if it passed validation, else the rule engine's)
-        Text("Why", style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-        Spacer(Modifier.height(4.dp))
-        val aiOk = ai as? AiView.Ok
-        AnimatedContent(
-            targetState = aiOk?.reason ?: m.reason,
-            transitionSpec = { fadeIn(Motion.default()) togetherWith fadeOut(Motion.default()) },
-            label = "reason",
-        ) { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        Spacer(Modifier.height(4.dp))
-        val note = when (ai) {
-            is AiView.Ok -> "AI explanation · checked against the fields"
-            AiView.Pending -> "Rule check · AI is writing an explanation"
-            is AiView.Fallback -> "Rule check · ${ai.note}"
-            null -> "Rule check"
-        }
-        Text(note, style = MaterialTheme.typography.labelSmall, color = BB.textDim)
-
-        // Evidence chips
-        Spacer(Modifier.height(14.dp))
-        Text("Evidence", style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-        Spacer(Modifier.height(6.dp))
-        val cited = (m.citedFields + (aiOk?.citedFields ?: emptyList())).distinct()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            cited.forEach { EvidenceChip(it) }
-        }
-
-        // Warnings
-        val warnings = (m.warnings + (aiOk?.warnings ?: emptyList())).distinct()
-        if (warnings.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                warnings.forEach { WarningRow(it) }
+            // Can help
+            if (r != null) {
+                InfoBlock(
+                    label = if (m.trust == Trust.LEAD) "Might help · a lead, not promised" else "Can help",
+                    lit = m.trust != Trust.LEAD,
+                ) {
+                    Text(
+                        "${o?.name ?: r.householdId} · ${r.resourceType}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "${o?.address?.ifBlank { null } ?: "address unknown"} · ${when (r.powerSource) {
+                            "generator" -> "own generator"
+                            "none" -> "needs no power"
+                            else -> powerWord(card.ownerZone)
+                        }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BB.textDim,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FieldRow("Capacity", r.capacity.ifBlank { "unknown" })
+                    FieldRow("Power", when (r.powerSource) {
+                        "generator" -> "generator, until ${if (r.availableUntil.isBlank()) "unknown" else Times.short(r.availableUntil, state.now)}"
+                        "grid" -> "grid, ${powerWord(card.ownerZone)}"
+                        "none" -> "needs no power"
+                        else -> r.powerSource.ifBlank { "unknown" }
+                    })
+                    FieldRow(
+                        "Confirmed",
+                        if (r.confirmed) listOf("yes", r.confirmedBy.ifBlank { null }, r.confirmedAt.ifBlank { null }?.let { Times.short(it, state.now) })
+                            .filterNotNull().joinToString(" · ")
+                        else "no, a lead, not a promise",
+                    )
+                    if (r.notes.isNotBlank()) FieldRow("Notes", r.notes)
+                    Text("Phone ${o?.phone?.ifBlank { null } ?: "unknown"}", style = MonoStyle.meta, modifier = Modifier.padding(top = 4.dp))
+                }
+            } else {
+                InfoBlock(label = if (m.duplicateOf != null) "Possible duplicate" else "No offer yet") {
+                    Text(
+                        if (m.duplicateOf != null) "Check with the household before sending anything twice." else "Nothing of this type works right now.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
-        }
 
-        if (m.alternatives.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
+            // Reason: the AI sentence if it passed every check, else the rule engine's.
+            Spacer(Modifier.height(18.dp))
+            val aiOk = ai as? AiView.Ok
+            AnimatedContent(
+                targetState = aiOk?.reason ?: m.reason,
+                transitionSpec = { fadeIn(Motion.default()) togetherWith fadeOut(Motion.default()) },
+                label = "reason",
+            ) { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            Spacer(Modifier.height(4.dp))
             Text(
-                "Also possible: " + m.alternatives.joinToString(", ") { id ->
-                    val alt = state.ds.resourceById[id]
-                    "$id ${alt?.let { state.ds.householdOf(it)?.name } ?: ""}".trim()
+                when (ai) {
+                    is AiView.Ok -> "AI explanation · checked against the fields"
+                    AiView.Pending -> "Rule check · AI is writing an explanation"
+                    is AiView.Fallback -> "Rule check · ${ai.note}"
+                    null -> "Rule check"
                 },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = BB.textDim,
             )
-        }
 
-        Spacer(Modifier.height(20.dp))
-
-        // Actions
-        val canConfirm = r != null && m.trust != Trust.CONFIRMED
-        if (canConfirm && !card.evaConfirmed) {
-            SlideToConfirm("Confirm by phone", onConfirm)
-            Spacer(Modifier.height(10.dp))
-        } else if (card.evaConfirmed) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Eva confirmed this by phone.", style = MaterialTheme.typography.bodySmall, color = BB.confirmed, modifier = Modifier.weight(1f))
-                TextAction("Undo", onClick = onUndo)
+            // Evidence
+            val cited = (m.citedFields + (aiOk?.citedFields ?: emptyList())).distinct()
+            if (cited.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cited.forEach { EvidenceChip(it) }
+                }
             }
-            Spacer(Modifier.height(10.dp))
+
+            // Warnings
+            val warnings = (m.warnings + (aiOk?.warnings ?: emptyList())).distinct()
+            if (warnings.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { warnings.forEach { WarningRow(it) } }
+            }
+            if (card.lifeCritical && !card.evaConfirmed) {
+                Spacer(Modifier.height(8.dp))
+                WarningRow("Life-critical. Eva must confirm by phone. Nothing is promised until she does.")
+            }
+
+            if (m.alternatives.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Also possible: " + m.alternatives.joinToString(", ") { id ->
+                        val alt = state.ds.resourceById[id]
+                        "${alt?.let { state.ds.householdOf(it)?.name } ?: id} ($id)"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BB.textDim,
+                )
+            }
+
+            if (card.evaConfirmed) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Eva confirmed this by phone.", style = MaterialTheme.typography.bodySmall, color = BB.confirmedText, modifier = Modifier.weight(1f))
+                    TextAction("Undo", onClick = onUndo)
+                }
+            }
+
+            // SMS draft (never sent from here)
+            AnimatedVisibility(
+                visible = smsOpen,
+                enter = expandVertically(Motion.morph()) + fadeIn(Motion.default()),
+                exit = shrinkVertically(Motion.morph()) + fadeOut(Motion.default()),
+            ) {
+                val text = SmsDraft.forNeed(need, h, r, o, if (card.evaConfirmed) Trust.CONFIRMED else m.trust, state.now)
+                Column(Modifier.padding(top = 18.dp)) {
+                    Text(
+                        "SMS to ${h?.phone?.ifBlank { null } ?: "unknown number"} (${firstName(h, need.householdId)}) · not sent",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BB.textDim,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BB.surface).padding(14.dp),
+                    )
+                    Row {
+                        TextAction("Copy text") { clipboard.setText(AnnotatedString(text)) }
+                        TextAction("Hide") { smsOpen = false }
+                    }
+                }
+            }
         }
 
-        OutlineButton(if (smsOpen) "Hide SMS draft" else "Draft SMS") { smsOpen = !smsOpen }
-        AnimatedVisibility(
-            visible = smsOpen,
-            enter = expandVertically(Motion.morph()) + fadeIn(Motion.default()),
-            exit = shrinkVertically(Motion.morph()) + fadeOut(Motion.default()),
+        // Keep scrolled text out from under the status bar.
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(BB.bg))
+
+        // Pinned actions
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(0f to BB.bg.copy(alpha = 0f), 0.18f to BB.bg))
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val text = SmsDraft.forNeed(need, h, r, o, if (card.evaConfirmed) Trust.CONFIRMED else m.trust, state.now)
-            Column(Modifier.padding(top = 12.dp)) {
-                Text("To ${h?.phone?.ifBlank { null } ?: "unknown number"} (${h?.name ?: need.householdId}) · not sent",
-                    style = MaterialTheme.typography.labelMedium, color = BB.textDim)
-                Spacer(Modifier.height(6.dp))
-                Text(text, style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BB.surface).padding(14.dp))
-                Spacer(Modifier.height(6.dp))
-                TextAction("Copy text") { clipboard.setText(AnnotatedString(text)) }
+            if (canConfirm) SlideToConfirm("Slide when $helper says yes", onConfirm)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val phone = o?.phone?.ifBlank { null } ?: h?.phone?.ifBlank { null }
+                val callWho = if (o?.phone.isNullOrBlank()) firstName(h, need.householdId) else helper
+                SecondaryButton("Call $callWho", Modifier.weight(1f), enabled = phone != null) {
+                    // Opens the dialer with the number filled in; nothing is dialled automatically.
+                    phone?.let { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it"))) }
+                }
+                SecondaryButton(if (smsOpen) "Hide SMS" else "Draft SMS", Modifier.weight(1f)) { smsOpen = !smsOpen }
             }
         }
     }
 }
 
+/** Line between the two cards, with where the help is. No distance: we have no real one. */
+@Composable
+private fun Connector(card: CardUi) {
+    val text = when {
+        card.resource == null -> "No offer to connect yet"
+        card.ownerZone != null && card.ownerZone.zone == card.needZone?.zone -> "Same street · ${card.ownerZone.streets}"
+        card.ownerZone != null -> "${card.ownerZone.streets} · ${powerWord(card.ownerZone)}"
+        else -> "Street unknown"
+    }
+    Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(2.dp)
+                .height(34.dp)
+                .background(Brush.verticalGradient(listOf(BB.sheetLine, if (card.resource != null) BB.amber else BB.sheetLine))),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MonoStyle.of(13, color = if (card.resource != null) BB.amber else BB.textDim))
+    }
+}

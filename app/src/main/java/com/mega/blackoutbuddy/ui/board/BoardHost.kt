@@ -115,14 +115,7 @@ fun BoardScreen(state: UiState, vm: MainViewModel, selectedNeedId: String?, onPo
         ) { id ->
             val card = id?.let { s -> state.cards.firstOrNull { it.need.needId == s } }
             if (card != null) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     MatchDetail(
                         card = card,
                         state = state,
