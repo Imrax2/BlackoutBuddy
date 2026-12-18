@@ -200,7 +200,8 @@ function segDist(px, py, [ax, ay], [bx, by]) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-const RANK = { critical: 0, helper: 1, need: 2, none: 3 };
+const RANK = { critical: 0, helper: 1, lead: 2, unclear: 3, pending: 4, need: 5, none: 6 };
+const markerColours = { critical: C.critical, helper: C.blue, lead: "#70B8FF", unclear: "#FFE629", pending: "#FFE629" };
 
 function paintHouseholds() {
   const zoneOn = new Map(state.zones.map((z) => [z.zone, z.on]));
@@ -239,9 +240,11 @@ function paintHouseholds() {
     // Windows light up (or go dark) one building after another, 30 ms apart, under 600 ms each.
     fades.set(mesh, { from: mat.emissiveIntensity, to: lit ? 0.6 : 0, start: performance.now() + order++ * 30 });
 
-    if (top.status === "critical" || top.status === "helper") {
-      const colour = top.status === "critical" ? C.critical : C.blue;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: colour, transparent: true }));
+    const colour = markerColours[top.status];
+    if (colour) {
+      const geometry = top.status === "helper" || top.status === "critical"
+        ? new THREE.SphereGeometry(4.2, 20, 14) : new THREE.OctahedronGeometry(5.8);
+      const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, transparent: true }));
       m.position.set(b.p.xy[0], height + 9, b.p.xy[1]);
       m.userData.householdId = top.id;
       const ring = new THREE.Mesh(new THREE.RingGeometry(5.5, 7.5, 32), new THREE.MeshBasicMaterial({ color: colour, transparent: true, side: THREE.DoubleSide, depthWrite: false }));

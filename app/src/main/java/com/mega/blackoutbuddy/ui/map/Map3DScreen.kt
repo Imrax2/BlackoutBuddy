@@ -3,6 +3,8 @@ package com.mega.blackoutbuddy.ui.map
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +56,7 @@ import com.mega.blackoutbuddy.ui.theme.LocalReducedMotion
 import com.mega.blackoutbuddy.ui.theme.MonoStyle
 import com.mega.blackoutbuddy.ui.theme.Radius
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Map3DScreen(
     state: UiState,
@@ -85,20 +89,22 @@ fun Map3DScreen(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier
-                    .clip(CircleShape)
+            FlowRow(
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xEB111111))
-                    .border(1.dp, BB.line, CircleShape)
+                    .border(1.dp, BB.line, RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LegendDot(BB.critical, "Life-critical")
-                LegendDot(BB.blue, "Helper")
+                LegendDot(BB.blue, "Confirmed")
+                LegendDot(BB.leadText, "Lead", diamond = true)
+                LegendDot(BB.unclear, "Review", diamond = true)
                 LegendDot(BB.powerOffZone, "No power")
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             RoundButton("Recenter map", onClick = { recenter++ }) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = BB.text)
             }
@@ -121,9 +127,10 @@ fun Map3DScreen(
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
+private fun LegendDot(color: Color, label: String, diamond: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        if (diamond) Box(Modifier.size(9.dp).rotate(45f).background(color))
+        else Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = BB.text)
     }
@@ -144,7 +151,7 @@ private fun ZoneSheet(
     val shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
     val here = state.cards.filter { it.needZone?.zone == zone.zone }
     val critical = here.count { it.lifeCritical && !it.evaConfirmed }
-    val helpers = state.ds.resources.count { r -> state.ds.householdOf(r)?.zone == zone.zone }
+    val helpers = state.ds.households.count { it.zone == zone.zone && state.mapStatus(it.householdId) == MapStatus.HELPER }
     val h = householdId?.let { state.ds.householdById[it] }
     val hCard = h?.let { hh -> state.cards.firstOrNull { it.need.householdId == hh.householdId } }
 
@@ -171,6 +178,16 @@ private fun ZoneSheet(
         }
         if (h != null) {
             Spacer(Modifier.height(8.dp))
+            val status = state.mapStatus(h.householdId)
+            if (status != MapStatus.NONE) {
+                Text(status.label, style = MaterialTheme.typography.titleSmall, color = when (status) {
+                    MapStatus.LEAD -> BB.leadText
+                    MapStatus.PENDING, MapStatus.UNCLEAR -> BB.unclearText
+                    MapStatus.CRITICAL -> BB.criticalText
+                    MapStatus.HELPER -> BB.blue
+                    else -> BB.text
+                })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${firstName(h, h.householdId)}, ${h.address.ifBlank { "address unknown" }}",
