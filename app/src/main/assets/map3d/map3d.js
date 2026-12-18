@@ -21,6 +21,13 @@ window.addEventListener("unhandledrejection", (e) => fail(e.reason));
 
 let state = { zones: [], households: [], reducedMotion: false };
 let place = null;
+let covered = 0.44;
+function frameMap() {
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  // Centre the town between the legend and the moving edge of the sheet, preserving zoom.
+  camera.setViewOffset(w, h, 0, h * (covered - 0.12) / 2, w, h);
+  camera.updateProjectionMatrix();
+}
 let scene, camera, renderer, controls, groundMesh, groundTex;
 const houseMeshes = new Map();   // buildingKey -> mesh
 const markers = [];              // { mesh, ring, kind }
@@ -115,9 +122,7 @@ function buildScene() {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
     renderer.setSize(w, h);
     camera.aspect = w / h;
-    // The ZoneSheet covers the bottom half: shift the picture up so the town sits above it.
-    camera.setViewOffset(w, h, 0, h * 0.22, w, h);
-    camera.updateProjectionMatrix();
+    frameMap();
   };
   window.addEventListener("resize", resize);
   resize();
@@ -128,6 +133,10 @@ function buildScene() {
   const tick = () => {
     const t = clock.getElapsedTime();
     controls.update();
+    // Keep the town inside the clear part of the scene, even at maximum zoom-out.
+    const distance = camera.position.distanceTo(controls.target);
+    scene.fog.near = distance + 220;
+    scene.fog.far = distance + 900;
     const now = performance.now();
     for (const [mesh, f] of fades) {
       const k = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - f.start) / 570));
@@ -260,6 +269,7 @@ window.bb = {
     state = typeof json === "string" ? JSON.parse(json) : json;
     apply();
   },
+  cover(percent) { covered = percent / 100; if (camera) frameMap(); },
   recenter() { if (camera) recenter(); },
 };
 

@@ -12,8 +12,9 @@ test("pinch, single tap and deleted roof in the bundled map at 390 × 844", asyn
   const canvas = Object.assign(new EventTarget(), {
     style: {}, clientHeight: 844, clientWidth: 390, getRootNode: () => document,
     setPointerCapture() {}, releasePointerCapture() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
   });
-  let frame, camera;
+  let frame, camera, fog;
   const selected = [];
   const ready = Promise.withResolvers();
   globalThis.window = Object.assign(new EventTarget(), {
@@ -37,6 +38,7 @@ test("pinch, single tap and deleted roof in the bundled map at 390 × 844", asyn
       scene.updateMatrixWorld();
       view.updateMatrixWorld();
       camera = view;
+      fog = scene.fog;
     }
   };
   const shim = `export * from "${new URL("lib/three.module.min.js", assets)}";
@@ -63,6 +65,21 @@ test("pinch, single tap and deleted roof in the bundled map at 390 × 844", asyn
       Object.defineProperty(event, "timeStamp", { value: timeStamp });
       canvas.dispatchEvent(Object.assign(event, { pointerId, pointerType: "touch", clientX: x, clientY: y, pageX: x, pageY: y }));
     }
+    // Zoom all the way out, then change sheet height. The centre roof must stay in front of the fog.
+    for (let i = 0; i < 60; i++) {
+      canvas.dispatchEvent(Object.assign(new Event("wheel"), { deltaY: 120, deltaMode: 0, clientX: 195, clientY: 422 }));
+      frame();
+    }
+    assert.ok(camera.position.length() > 1090);
+    for (const percent of [20, 56]) {
+      window.bb.cover(percent);
+      frame();
+      assert.ok(fog.near > camera.position.length());
+      const [x, y] = roof();
+      assert.ok(x > 0 && x < 390 && y > 0 && y < 844 * (1 - percent / 100));
+    }
+    window.bb.recenter();
+    frame();
     const point = roof();
     fire("pointerdown", 1, 0, [60, 270]);
     fire("pointerdown", 2, 10, point);
