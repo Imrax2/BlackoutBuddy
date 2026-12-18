@@ -11,6 +11,7 @@ import com.mega.blackoutbuddy.data.Dataset
 import com.mega.blackoutbuddy.data.Household
 import com.mega.blackoutbuddy.data.Match
 import com.mega.blackoutbuddy.data.Need
+import com.mega.blackoutbuddy.data.Repository
 import com.mega.blackoutbuddy.data.Resource
 import com.mega.blackoutbuddy.data.Times
 import com.mega.blackoutbuddy.data.Trust
@@ -82,12 +83,13 @@ class MainViewModel : ViewModel() {
     private val dataAsOf = Times.hhmm(AppClock.now.value)
 
     val state: StateFlow<UiState> = combine(
-        repo.dataset, AppClock.now, repo.evaConfirmed, network.online, aiCoordinator.views,
+        repo.dataset, AppClock.now, repo.approvals, network.online, aiCoordinator.views,
     ) { ds, now, eva, online, ai -> build(ds, now, eva, online).copy(ai = ai) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, build(repo.dataset.value, AppClock.now.value, emptySet(), true))
 
-    private fun build(ds: Dataset, now: LocalDateTime, eva: Set<String>, online: Boolean): UiState {
+    private fun build(ds: Dataset, now: LocalDateTime, approvals: Set<Repository.Approval>, online: Boolean): UiState {
         val board = MatchEngine.run(ds, now)
+        val eva = approvals.intersect(repo.validPairings(ds, board.matches, now)).mapTo(mutableSetOf()) { it.needId }
         aiCoordinator.update(board.matches, ds, now, online)
         val current = board.matches.associate { it.needId to (it.resourceId to it.trust) }
         // Only a change in data or time moves the "before" snapshot (AI/eva/online updates don't).
@@ -157,15 +159,18 @@ class MainViewModel : ViewModel() {
 
     fun resetZones() = repo.resetZones()
 
-    fun setClock(t: LocalDateTime) = AppClock.set(t)
-    fun resetClock() = AppClock.reset()
+    fun setClock(t: LocalDateTime) {
+        repo.reconcile(t)
+        AppClock.set(t)
+    }
+    fun resetClock() = setClock(AppClock.DEFAULT)
 
-    fun confirmByEva(needId: String) {
-        repo.setEvaConfirmed(needId, true)
-        showToast("Match confirmed")
+    fun confirmByEva(card: CardUi) {
+        val confirmed = card.resource?.let { repo.confirm(card.need.needId, it) } == true
+        showToast(if (confirmed) "Match confirmed" else "Match changed. Review it again.")
     }
 
-    fun undoConfirm(needId: String) = repo.setEvaConfirmed(needId, false)
+    fun undoConfirm(needId: String) = repo.undoConfirm(needId)
 
     val intakeConfigured get() = AppGraph.ai.hasKey
 
